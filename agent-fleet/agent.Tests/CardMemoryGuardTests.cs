@@ -209,6 +209,20 @@ public sealed class CardMemoryGuardTests : IDisposable
     }
 
     [Fact]
+    public async Task An_engine_that_was_turned_off_after_a_save_needs_room_again()
+    {
+        FleetNodeDefinition magnitude = FakeCardComputer.Magnitude(LocalMagnitude);
+        GraphicsCardGuard guard = Guard(magnitude);
+        await VerdictAsync(guard, magnitude);
+        _card = () => Used(Full);
+        Assert.True((await VerdictAsync(guard, magnitude)).Clear);
+
+        guard.ForgetModelAt(new Uri("http://127.0.0.1:10100/"));
+
+        Assert.False((await VerdictAsync(guard, magnitude)).Clear);
+    }
+
+    [Fact]
     public async Task An_engine_that_was_asked_off_the_card_is_checked_again_when_it_comes_back()
     {
         FleetNodeDefinition magnitude = FakeCardComputer.Magnitude(LocalMagnitude);

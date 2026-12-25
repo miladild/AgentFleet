@@ -60,11 +60,23 @@ public sealed class MachineEngineEndpointTests : IDisposable
 
         public QuickProcess.Result? Result { get; set; } = new(0, string.Empty, string.Empty, TimedOut: false);
 
-        public Task<QuickProcess.Result?> RunAsync(string program, IReadOnlyList<string> arguments, string folder, TimeSpan timeout, CancellationToken cancellationToken)
+        /// <summary>The program is running.</summary>
+        public TaskCompletionSource Running { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Keeps the program running until the test ends it. Not set: it ends at once.</summary>
+        public TaskCompletionSource? Hold { get; set; }
+
+        public async Task<QuickProcess.Result?> RunAsync(string program, IReadOnlyList<string> arguments, string folder, TimeSpan timeout, CancellationToken cancellationToken)
         {
             Runs.Add((program, arguments, folder));
+            Running.TrySetResult();
+            if (Hold is not null)
+            {
+                await Hold.Task.WaitAsync(cancellationToken);
+            }
+
             gateway.Up = Result is { ExitCode: 0, TimedOut: false };
-            return Task.FromResult(Result);
+            return Result;
         }
     }
 
@@ -340,6 +352,24 @@ public sealed class MachineEngineEndpointTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         Assert.True(rig.Health.TryGetDiagnosis("fast", out _));
+    }
+
+    [Fact]
+    public async Task A_start_goes_on_when_its_page_is_closed_and_its_outcome_is_logged_and_makes_the_health_checks_look_again()
+    {
+        using Rig rig = await StartAsync();
+        rig.Program.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Health.SetDiagnosis("fast", Down());
+        using var page = new CancellationTokenSource();
+
+        Task<HttpResponseMessage> request = rig.Client.PostAsync("/api/machines/fast/engine", content: null, page.Token);
+        await rig.Program.Running.Task;
+        await page.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+        rig.Program.Hold.SetResult();
+
+        await Poll.UntilAsync(() => Task.FromResult(!rig.Health.TryGetDiagnosis("fast", out _)));
+        Assert.Contains("Started Junie Local for machine \"fast\"", Assert.Single(rig.Logger.Messages), StringComparison.Ordinal);
     }
 
     // ---- what is answered and logged ----

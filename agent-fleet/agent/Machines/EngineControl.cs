@@ -58,6 +58,8 @@ internal sealed record EngineStartInfo(bool CanStart, string? Version)
 /// <param name="Pause">Waits between two questions to an engine that was just started. Not set: a real wait.</param>
 /// <param name="Time">The clock the five minutes between two starts are counted on. Not set: the system clock.</param>
 /// <param name="CardGuard">Clears every other model off the graphics card before an engine is started. Not set: nothing is cleared.</param>
+/// <param name="Logger">Where an unexpected error of a start is logged. Not set: nowhere.</param>
+/// <param name="Stopping">Cancelled when the backend shuts down: it then stops waiting for an engine that is starting, and leaves it running.</param>
 internal sealed record EngineControlSeams(
     Func<HttpClient> Client,
     Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<QuickProcess.Result?>> RunProgram,
@@ -67,14 +69,19 @@ internal sealed record EngineControlSeams(
     Func<string, IReadOnlyList<string>, string, TimeSpan, CancellationToken, Task<QuickProcess.Result?>>? StartProgram = null,
     Func<TimeSpan, CancellationToken, Task>? Pause = null,
     TimeProvider? Time = null,
-    GraphicsCardGuard? CardGuard = null)
+    GraphicsCardGuard? CardGuard = null,
+    ILogger? Logger = null,
+    CancellationToken Stopping = default)
 {
     /// <summary>The seams the backend uses: real HTTP through the given client, real programs, ten and twenty seconds.</summary>
-    public static EngineControlSeams Real(Func<HttpClient> client) =>
+    /// <param name="client">Makes the HTTP client.</param>
+    /// <param name="logger">Where an unexpected error of a start is logged.</param>
+    /// <param name="stopping">Cancelled when the backend shuts down.</param>
+    public static EngineControlSeams Real(Func<HttpClient> client, ILogger? logger = null, CancellationToken stopping = default) =>
         new(client, (program, arguments, timeout, cancellationToken) => QuickProcess.RunAsync(program, arguments, timeout, cancellationToken),
             MagnitudeControl.FindProgram, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20),
             JunieLauncher.RunProgramAsync, (delay, cancellationToken) => Task.Delay(delay, cancellationToken), TimeProvider.System,
-            GraphicsCardGuard.Shared);
+            GraphicsCardGuard.Shared, logger, stopping);
 }
 
 /// <summary>
@@ -112,13 +119,14 @@ internal sealed class EngineControl(EngineControlSeams seams)
 
     /// <summary>
     /// Starts the machine's engine when the fleet can (only Junie Local, see JunieLauncher) and says what happened. Never throws for
-    /// an engine that fails to start; only cancellation ends it early. Nothing in the request chooses what runs.
+    /// an engine that fails to start. Nothing in the request chooses what runs.
     /// </summary>
     /// <param name="node">The machine, as configured.</param>
-    /// <param name="cancellationToken">Cancels the start.</param>
-    public Task<EngineStartResult> StartAsync(FleetNodeDefinition node, CancellationToken cancellationToken) =>
+    /// <param name="cancellationToken">Cancels the start until its program is run, and after that only the caller's own wait.</param>
+    /// <param name="whenLeftAlone">Gets the outcome of a start that went on after its caller stopped waiting.</param>
+    public Task<EngineStartResult> StartAsync(FleetNodeDefinition node, CancellationToken cancellationToken, Action<EngineStartResult>? whenLeftAlone = null) =>
         node.IsJunie
-            ? _junie.StartAsync(node, cancellationToken)
+            ? _junie.StartAsync(node, cancellationToken, whenLeftAlone)
             : Task.FromResult(new EngineStartResult(EngineStartResult.Refused,
                 $"Did not start {LabelOf(node.Api)} for machine \"{node.Name}\": the fleet has no way to start it."));
 

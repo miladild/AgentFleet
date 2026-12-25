@@ -19,14 +19,16 @@ internal sealed record EngineTurnOffReport(long Id, string State, IReadOnlyList<
 /// "Did not turn off Ollama on this computer: "; null when nothing stands in the way.</param>
 /// <param name="IsServing">True while the fleet has a request open to the engine at this address.</param>
 /// <param name="IsThisComputer">True for an address on the computer the backend runs on.</param>
-internal sealed record EngineTurnOffSeams(Func<bool> Enabled, Func<string?> FleetBusy, Func<Uri, bool> IsServing, Func<Uri, bool> IsThisComputer);
+/// <param name="CardGuard">Keeps new requests to an engine back while it is turned off.</param>
+internal sealed record EngineTurnOffSeams(
+    Func<bool> Enabled, Func<string?> FleetBusy, Func<Uri, bool> IsServing, Func<Uri, bool> IsThisComputer, GraphicsCardGuard CardGuard);
 
 /// <summary>
 /// After a save that switched a machine to another engine or address, turns off the engines that machine no longer uses (see
 /// EngineSwitch for which ones, EngineControl for how), so the engine just chosen has the machine's graphics memory to itself. It
 /// runs in the background once the save has been applied: the save never waits for an engine and never fails because of one.
 /// Every engine is asked at the same time, each with a short time limit. An engine is left as it is while a plan or a long lab job
-/// runs, or while the fleet has a request open to it. Each outcome is logged and kept as the latest report for the Config panel.
+/// runs, or while the fleet has a request open to it; a request that comes while it is turned off waits until that is done. Each outcome is logged and kept as the latest report for the Config panel.
 /// </summary>
 internal sealed class EngineTurnOff(EngineControl control, EngineTurnOffSeams seams, ILogger logger)
 {
@@ -109,20 +111,35 @@ internal sealed class EngineTurnOff(EngineControl control, EngineTurnOffSeams se
             return new(target.Api, EngineTurnOffItem.Skipped, $"Did not turn off {engine}: {busy}.");
         }
 
-        if (seams.IsServing(target.Root))
-        {
-            return new(target.Api, EngineTurnOffItem.Skipped, $"Did not turn off {engine}: the fleet is sending it a request right now.");
-        }
-
         try
         {
-            return await control.TurnOffAsync(target, CancellationToken.None);
+            EngineTurnOffItem? item = null;
+            string? refusal = await seams.CardGuard.TurnOffAsync(target.Root, target.Api == NodeApi.Ollama,
+                async () => item = await UnlessServingAsync(target, engine), CancellationToken.None);
+            return item ?? new(target.Api, EngineTurnOffItem.Skipped, $"Did not turn off {engine}: {refusal}.");
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             logger.LogWarning(exception, "Turning off {Engine} after the machine switch failed.", engine);
             return new(target.Api, EngineTurnOffItem.Failed, $"Could not turn off {engine}: something went wrong; the backend's log has the details.");
         }
+    }
+
+    // The guard counts a request only until its answer starts, so an answer that is still being streamed is looked for here.
+    private async Task<EngineTurnOffItem> UnlessServingAsync(EngineTarget target, string engine)
+    {
+        if (seams.IsServing(target.Root))
+        {
+            return new(target.Api, EngineTurnOffItem.Skipped, $"Did not turn off {engine}: the fleet is sending it a request right now.");
+        }
+
+        EngineTurnOffItem item = await control.TurnOffAsync(target, CancellationToken.None);
+        if (item.Outcome is EngineTurnOffItem.TurnedOff or EngineTurnOffItem.Nothing)
+        {
+            seams.CardGuard.ForgetModelAt(target.Root);
+        }
+
+        return item;
     }
 
     private string? Busy()

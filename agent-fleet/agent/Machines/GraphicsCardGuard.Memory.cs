@@ -25,6 +25,16 @@ internal sealed partial class GraphicsCardGuard
     /// <summary>Reads the graphics memory of this computer. Not set: it is never read, and an engine is let through without it.</summary>
     public Func<CancellationToken, Task<CardMemoryReading>>? ReadMemory { get; init; }
 
+    /// <summary>Tells the guard that an engine was turned off, so its next request loads its model anew and needs room on the card again.</summary>
+    /// <param name="root">The engine's root address.</param>
+    public void ForgetModelAt(Uri root)
+    {
+        if (EngineAt(root) is { } engine)
+        {
+            _loadedAt.TryRemove(KeyOf(engine.Machine), out _);
+        }
+    }
+
     // Makes sure the card has room for the model the engine at this address is about to load, waiting for memory that is being given back.
     private async Task<CardVerdict> EnsureMemoryAsync(Uri engineAddress, OpenRequests own, CardSwitch change, CancellationToken cancellationToken)
     {

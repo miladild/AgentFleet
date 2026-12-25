@@ -23,6 +23,9 @@ public sealed class EngineTurnOffTests
     {
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>Done once an engine has been asked something.</summary>
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public bool Hold { get; init; }
 
         public bool Throw { get; init; }
@@ -36,6 +39,7 @@ public sealed class EngineTurnOffTests
                 Paths.Add(request.RequestUri!.AbsolutePath);
             }
 
+            Asked.TrySetResult();
             if (Throw)
             {
                 throw new InvalidOperationException("broken handler");
@@ -56,14 +60,15 @@ public sealed class EngineTurnOffTests
     }
 
     private static EngineTurnOff TurnOff(Engines engines, RecordingLogger? logger = null, bool enabled = true, string? busy = null,
-        Func<Uri, bool>? serving = null) =>
+        Func<Uri, bool>? serving = null, GraphicsCardGuard? cardGuard = null) =>
         new(new EngineControl(new EngineControlSeams(
                 () => new HttpClient(engines, disposeHandler: false),
                 (_, _, _, _) => Task.FromResult<QuickProcess.Result?>(new(0, string.Empty, string.Empty, TimedOut: false)),
                 () => null,
                 TimeSpan.FromSeconds(5),
                 TimeSpan.FromSeconds(5))),
-            new EngineTurnOffSeams(() => enabled, () => busy, serving ?? (_ => false), address => address.IsLoopback),
+            new EngineTurnOffSeams(() => enabled, () => busy, serving ?? (_ => false), address => address.IsLoopback,
+                cardGuard ?? new FakeCardComputer().Guard()),
             logger ?? new RecordingLogger());
 
     [Fact]
@@ -155,6 +160,49 @@ public sealed class EngineTurnOffTests
     }
 
     [Fact]
+    public async Task An_engine_whose_answer_has_not_started_yet_is_left_on()
+    {
+        GraphicsCardGuard guard = new FakeCardComputer().Guard(JunieHub);
+        var engines = new Engines();
+        EngineTurnOff turnOff = TurnOff(engines, cardGuard: guard);
+
+        using (CardLease request = await guard.ForEngineAsync(new Uri("http://127.0.0.1:19239/v1/chat/completions"), CancellationToken.None))
+        {
+            Assert.True(request.Verdict.Clear);
+            turnOff.Start(JunieHub, OllamaHub, "llama3.2");
+            await turnOff.Work;
+        }
+
+        EngineTurnOffItem item = Assert.Single(turnOff.Latest!.Items);
+        Assert.Equal(EngineTurnOffItem.Skipped, item.Outcome);
+        Assert.Equal("Did not turn off Junie Local on this computer: the fleet is sending it a request right now.", item.Message);
+        Assert.Empty(engines.Paths);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_request_that_comes_while_an_engine_is_turned_off_waits_until_that_is_done(bool toOllama)
+    {
+        GraphicsCardGuard guard = new FakeCardComputer().Guard();
+        var engines = new Engines { Hold = true };
+        EngineTurnOff turnOff = TurnOff(engines, cardGuard: guard);
+        turnOff.Start(toOllama ? OllamaHub : JunieHub, toOllama ? JunieHub : OllamaHub, "llama3.2");
+        await engines.Asked.Task;
+
+        Task<CardLease> request = toOllama
+            ? guard.ForOllamaAsync(new Uri("http://127.0.0.1:11434/api/chat"), CancellationToken.None)
+            : guard.ForEngineAsync(new Uri("http://127.0.0.1:19239/v1/chat/completions"), CancellationToken.None);
+        Assert.False(request.IsCompleted);
+        engines.Release.SetResult();
+
+        using CardLease lease = await request;
+        Assert.True(lease.Verdict.Clear);
+        await turnOff.Work;
+        Assert.Equal(EngineTurnOffItem.TurnedOff, Assert.Single(turnOff.Latest!.Items).Outcome);
+    }
+
+    [Fact]
     public async Task An_engine_that_breaks_the_turn_off_is_reported_and_logged_and_nothing_is_thrown()
     {
         var logger = new RecordingLogger();
@@ -191,7 +239,7 @@ public sealed class EngineTurnOffTests
         var logger = new RecordingLogger();
         var turnOff = new EngineTurnOff(
             new EngineControl(EngineControlSeams.Real(() => new HttpClient())),
-            new EngineTurnOffSeams(() => throw new InvalidOperationException("settings unreadable"), () => null, _ => false, _ => true),
+            new EngineTurnOffSeams(() => throw new InvalidOperationException("settings unreadable"), () => null, _ => false, _ => true, new FakeCardComputer().Guard()),
             logger);
 
         EngineTurnOffReport? report = ConfigEndpoints.StartEngineTurnOff(turnOff, OllamaHub, JunieHub, "llama3.2", logger);

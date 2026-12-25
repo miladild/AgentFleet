@@ -24,6 +24,8 @@ internal sealed record JunieProgram(string Executable, string Folder, string Ver
 /// one, so a button pressed twice, or a script, cannot start programs over and over.</item>
 /// <item>After the program has run, the gateway is asked for its model list (it answers in milliseconds once it is up, and stays up
 /// when its model unloads) about every two seconds for about ninety seconds, to see that the start worked.</item>
+/// <item>Once the program is run, the start goes on to its end whether or not anyone still waits for it, and the graphics card stays
+/// reserved for it: until the gateway listens, nothing else can tell that a model is about to be loaded.</item>
 /// </list>
 /// Every outcome is a sentence that names the machine and no path, address or key, and nothing the program printed is read.
 /// </summary>
@@ -45,6 +47,9 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
     // How long, and how often, the gateway is asked whether it answers after the start command has finished.
     private static readonly TimeSpan AnswerWindow = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan AnswerEvery = TimeSpan.FromSeconds(2);
+
+    // How much longer the graphics card is kept for a gateway that has not answered within the window and may still be loading.
+    private static readonly TimeSpan LateAnswerWindow = TimeSpan.FromMinutes(3);
 
     // Two starts are at least this far apart.
     private static readonly TimeSpan StartInterval = TimeSpan.FromMinutes(5);
@@ -133,13 +138,15 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
         await AskAsync(node, cancellationToken) is not null;
 
     /// <summary>
-    /// Starts the gateway when the fleet may, and says what happened. Never throws for a start that fails; only cancellation ends it
-    /// early. The program is not run when the machine is not one the fleet can start, when the gateway already answers, when another
-    /// start is under way, or within five minutes of the last one.
+    /// Starts the gateway when the fleet may, and says what happened. Never throws for a start that fails. The program is not run when
+    /// the machine is not one the fleet can start, when the gateway already answers, when another start is under way, or within five
+    /// minutes of the last one.
     /// </summary>
     /// <param name="node">The machine.</param>
-    /// <param name="cancellationToken">Cancels the start; the program, once started, is left running.</param>
-    public async Task<EngineStartResult> StartAsync(FleetNodeDefinition node, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Cancels the start until the program is run, and after that only the caller's own wait.</param>
+    /// <param name="whenLeftAlone">Gets the outcome of a start that went on after its caller stopped waiting.</param>
+    public async Task<EngineStartResult> StartAsync(
+        FleetNodeDefinition node, CancellationToken cancellationToken, Action<EngineStartResult>? whenLeftAlone = null)
     {
         (JunieProgram? program, string? refusal) = Check(node);
         if (program is null)
@@ -153,6 +160,8 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
             return Refused($"Did not start {who}: a start is already under way.");
         }
 
+        CardLease? lease = null;
+        Task<EngineStartResult>? start = null;
         try
         {
             if (_lastStart is { } last && Time.GetElapsedTime(last) < StartInterval)
@@ -167,17 +176,38 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
 
             // Its engine begins loading the model as soon as it starts: not while another model holds the card. The lease is
             // held until the gateway answers, so that no other server is asked to load one meanwhile.
-            using CardLease? lease = seams.CardGuard is { } cardGuard ? await cardGuard.ForEngineAsync(node.OpenAiEndpoint, cancellationToken) : null;
+            lease = seams.CardGuard is { } cardGuard ? await cardGuard.ForEngineAsync(node.OpenAiEndpoint, cancellationToken) : null;
             if (lease is { Verdict: { Clear: false } verdict })
             {
                 return Refused($"Did not start {who}: {verdict.Reason}");
             }
 
-            return await RunAndWaitAsync(node, program, who, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (seams.Stopping.IsCancellationRequested)
+            {
+                return Refused($"Did not start {who}: the backend is shutting down.");
+            }
+
+            start = RunToTheEndAsync(node, program, who, lease);
         }
         finally
         {
-            _gate.Release();
+            // From here on the start itself lets go of both.
+            if (start is null)
+            {
+                lease?.Dispose();
+                _gate.Release();
+            }
+        }
+
+        try
+        {
+            return await start.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _ = TellLaterAsync(start, whenLeftAlone);
+            throw;
         }
     }
 
@@ -275,13 +305,86 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
             : (null, $"Did not start {who}: Junie Local's program was not found next to its own settings, or its install is not finished.");
     }
 
-    private async Task<EngineStartResult> RunAndWaitAsync(FleetNodeDefinition node, JunieProgram program, string who, CancellationToken cancellationToken)
+    private static async Task TellLaterAsync(Task<EngineStartResult> start, Action<EngineStartResult>? tell)
+    {
+        EngineStartResult result = await start;
+        tell?.Invoke(result);
+    }
+
+    // The start from the moment its program is run. It ends with an outcome and never with an error, since nobody may be waiting for it,
+    // and it holds the start gate and the card's lease until then. Only the backend's own shutdown cuts it short.
+    private async Task<EngineStartResult> RunToTheEndAsync(FleetNodeDefinition node, JunieProgram program, string who, CardLease? lease)
+    {
+        CardLease? held = lease;
+        try
+        {
+            if (await RunAsync(program, who) is { } failure)
+            {
+                return failure;
+            }
+
+            if (await WaitForAnswerAsync(node, IsUp, AnswerWindow) is { } status)
+            {
+                // A refused key does not mean it is down: its key is another matter, and the machine's card says so next.
+                return new EngineStartResult(EngineStartResult.Started, IsSuccess(status)
+                    ? $"Started {who}: it answers and lists its model."
+                    : $"Started {who}, but it refused the key (HTTP {(int)status}). {NodeApi.KeyAdvice(NodeApi.Junie)}");
+            }
+
+            held = null;
+            _ = KeepCardForLateAnswerAsync(node, who, lease);
+            return Failed($"Ran the start command of {who} (exit code 0), but its gateway did not answer within {AnswerWindow.TotalSeconds:0} seconds. It may still be loading: check again in a minute.");
+        }
+        catch (OperationCanceledException) when (seams.Stopping.IsCancellationRequested)
+        {
+            return Failed($"Stopped waiting for {who}, because the backend is shutting down. Its program was left running.");
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            seams.Logger?.LogWarning(exception, "Starting {Engine} ended with an unexpected error.", who);
+            return Failed($"Could not start {who}: something went wrong; the backend's log has the details.");
+        }
+        finally
+        {
+            held?.Dispose();
+            _gate.Release();
+        }
+    }
+
+    // A gateway that has not answered yet may load its model at any moment, so no other model gets the card before it answers (the guard
+    // can then ask it) or has had ample time to.
+    private async Task KeepCardForLateAnswerAsync(FleetNodeDefinition node, string who, CardLease? lease)
+    {
+        if (lease is null)
+        {
+            return;
+        }
+
+        using (lease)
+        {
+            try
+            {
+                await WaitForAnswerAsync(node, _ => true, LateAnswerWindow);
+            }
+            catch (OperationCanceledException) when (seams.Stopping.IsCancellationRequested)
+            {
+                // The backend is shutting down, and the lease ends with it.
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                seams.Logger?.LogWarning(exception, "Waiting for a late answer of {Engine} ended with an unexpected error.", who);
+            }
+        }
+    }
+
+    // Runs the start command. Null when it worked, otherwise the failure.
+    private async Task<EngineStartResult?> RunAsync(JunieProgram program, string who)
     {
         // The five minutes count from the moment the program is run; a program that could not be run at all did nothing to wait for.
         _lastStart = Time.GetTimestamp();
         QuickProcess.Result? run = seams.StartProgram is null
             ? null
-            : await seams.StartProgram(program.Executable, StartArguments, program.Folder, StartTimeout, cancellationToken);
+            : await seams.StartProgram(program.Executable, StartArguments, program.Folder, StartTimeout, seams.Stopping);
         if (run is null)
         {
             _lastStart = null;
@@ -293,36 +396,34 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
             return Failed($"Could not start {who}: its start command did not finish within {StartTimeout.TotalSeconds:0} seconds.");
         }
 
-        if (run.ExitCode != 0)
-        {
-            return Failed($"Could not start {who}: its start command ended with exit code {run.ExitCode}.");
-        }
+        return run.ExitCode == 0 ? null : Failed($"Could not start {who}: its start command ended with exit code {run.ExitCode}.");
+    }
 
+    // Asks the gateway until its answer is one the caller accepts; null when the window is over first.
+    private async Task<HttpStatusCode?> WaitForAnswerAsync(FleetNodeDefinition node, Func<HttpStatusCode, bool> accepted, TimeSpan window)
+    {
         Func<TimeSpan, CancellationToken, Task> pause = seams.Pause ?? ((delay, token) => Task.Delay(delay, token));
         long began = Time.GetTimestamp();
         while (true)
         {
-            HttpStatusCode? status = await AskAsync(node, cancellationToken);
-            if (status is { } answer && (int)answer is >= 200 and < 300)
+            if (await AskAsync(node, seams.Stopping) is { } status && accepted(status))
             {
-                return new EngineStartResult(EngineStartResult.Started, $"Started {who}: it answers and lists its model.");
+                return status;
             }
 
-            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            if (Time.GetElapsedTime(began) >= window)
             {
-                // It is up. Its key is another matter, and the machine's card says so next.
-                return new EngineStartResult(EngineStartResult.Started,
-                    $"Started {who}, but it refused the key (HTTP {(int)status}). {NodeApi.KeyAdvice(NodeApi.Junie)}");
+                return null;
             }
 
-            if (Time.GetElapsedTime(began) >= AnswerWindow)
-            {
-                return Failed($"Ran the start command of {who} (exit code 0), but its gateway did not answer within {AnswerWindow.TotalSeconds:0} seconds. It may still be loading: check again in a minute.");
-            }
-
-            await pause(AnswerEvery, cancellationToken);
+            await pause(AnswerEvery, seams.Stopping);
         }
     }
+
+    // Up is a gateway that lists its model, and also one that refuses the key.
+    private static bool IsUp(HttpStatusCode status) => IsSuccess(status) || status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+
+    private static bool IsSuccess(HttpStatusCode status) => (int)status is >= 200 and < 300;
 
     // The status of the gateway's answer to its model list, or null when nothing answered (it could not be reached, or did not reply
     // in time). The key goes only to the machine's own address, which is on this computer.

@@ -67,14 +67,17 @@ public sealed class JunieLauncherTests : IDisposable
         /// <summary>Held until the test lets it go, to keep one start under way.</summary>
         public TaskCompletionSource? Hold { get; init; }
 
+        /// <summary>An error the run ends with that nothing expects.</summary>
+        public Exception? Error { get; init; }
+
         public Task<QuickProcess.Result?> RunAsync(string program, IReadOnlyList<string> arguments, string folder, TimeSpan timeout, CancellationToken cancellationToken)
         {
             Runs.Add((program, arguments, folder, timeout));
-            return Hold is null ? Task.FromResult(Result) : Wait();
+            return Error is not null ? Task.FromException<QuickProcess.Result?>(Error) : Hold is null ? Task.FromResult(Result) : Wait();
 
             async Task<QuickProcess.Result?> Wait()
             {
-                await Hold.Task;
+                await Hold.Task.WaitAsync(cancellationToken);
                 return Result;
             }
         }
@@ -83,7 +86,7 @@ public sealed class JunieLauncherTests : IDisposable
     // One start as a test sets it up: the engine control with its fakes, the clock the pauses move, and the pauses it asked for.
     private sealed class Rig
     {
-        public Rig(Gateway gateway, StartProgram program, GraphicsCardGuard? cardGuard = null)
+        public Rig(Gateway gateway, StartProgram program, GraphicsCardGuard? cardGuard = null, CancellationToken stopping = default)
         {
             Gateway = gateway;
             Program = program;
@@ -98,10 +101,12 @@ public sealed class JunieLauncherTests : IDisposable
                 {
                     Pauses.Add(delay);
                     Clock.Advance(delay);
-                    return Task.CompletedTask;
+                    return Pauses.Count > PausesBeforeHold ? HeldPause.Task : Task.CompletedTask;
                 },
                 Clock,
-                cardGuard));
+                cardGuard,
+                Logger,
+                stopping));
         }
 
         public Gateway Gateway { get; }
@@ -111,6 +116,13 @@ public sealed class JunieLauncherTests : IDisposable
         public ManualClock Clock { get; } = new();
 
         public List<TimeSpan> Pauses { get; } = [];
+
+        /// <summary>After this many pauses, the next one lasts until the test ends it.</summary>
+        public int PausesBeforeHold { get; init; } = int.MaxValue;
+
+        public TaskCompletionSource HeldPause { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public RecordingLogger Logger { get; } = new();
 
         public EngineControl Control { get; }
     }
@@ -594,6 +606,134 @@ public sealed class JunieLauncherTests : IDisposable
         Assert.Equal("Did not start Junie Local for machine \"hub\": a start is already under way.", second.Message);
         Assert.Equal(EngineStartResult.Started, finished.Outcome);
         Assert.Single(rig.Program.Runs);
+    }
+
+    // ---- a start that nobody waits for any more ----
+
+    private const string StrataHere = "http://127.0.0.1:8080/v1";
+
+    // Asks for the card the way a request to the Strata on the same computer does, and lets go of it at once.
+    private static async Task<CardVerdict> AskCardForStrataAsync(GraphicsCardGuard guard)
+    {
+        using CardLease lease = await guard.ForEngineAsync(new Uri(StrataHere), CancellationToken.None);
+        return lease.Verdict;
+    }
+
+    private static void AssertKeptForJunie(CardVerdict verdict)
+    {
+        Assert.False(verdict.Clear);
+        Assert.Contains("waiting for an answer from Junie Local", verdict.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_whose_caller_leaves_goes_on_and_keeps_the_card_and_the_start_until_it_has_ended()
+    {
+        InstalledAndSet();
+        GraphicsCardGuard guard = new FakeCardComputer().Guard(Node(), FakeCardComputer.Strata(StrataHere));
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Rig rig = NewRig(program: new StartProgram { Hold = hold }, cardGuard: guard);
+        using var caller = new CancellationTokenSource();
+        var outcome = new TaskCompletionSource<EngineStartResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task<EngineStartResult> start = rig.Control.StartAsync(Node(), caller.Token, outcome.SetResult);
+        await caller.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start);
+
+        AssertKeptForJunie(await AskCardForStrataAsync(guard));
+        EngineStartResult second = await rig.Control.StartAsync(Node(), CancellationToken.None);
+        Assert.Contains("a start is already under way", second.Message, StringComparison.Ordinal);
+
+        hold.SetResult();
+        Assert.Equal(EngineStartResult.Started, (await outcome.Task.WaitAsync(TimeSpan.FromSeconds(10))).Outcome);
+        Assert.True((await AskCardForStrataAsync(guard)).Clear);
+        Assert.Single(rig.Program.Runs);
+    }
+
+    [Fact]
+    public async Task A_caller_that_leaves_before_the_program_is_run_stops_the_start_and_lets_go_of_everything()
+    {
+        InstalledAndSet();
+        using var caller = new CancellationTokenSource();
+        var computer = new FakeCardComputer
+        {
+            UnloadReply = () =>
+            {
+                caller.Cancel();
+                return TestDoubles.JsonReply("{\"status\":\"unloaded\",\"loaded\":false}");
+            }
+        };
+        GraphicsCardGuard guard = computer.Guard(Node(), FakeCardComputer.Strata(StrataHere));
+        Rig rig = NewRig(new Gateway { RefusalsBeforeUp = 2 }, cardGuard: guard);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Control.StartAsync(Node(), caller.Token));
+
+        Assert.Empty(rig.Program.Runs);
+        Assert.True((await AskCardForStrataAsync(guard)).Clear);
+        Assert.Equal(EngineStartResult.Started, (await rig.Control.StartAsync(Node(), CancellationToken.None)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_shutdown_ends_the_wait_at_once_and_says_that_the_program_was_left_running()
+    {
+        InstalledAndSet();
+        using var stopping = new CancellationTokenSource();
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rig = new Rig(new Gateway { RefusalsBeforeUp = -1 }, new StartProgram { Hold = hold }, stopping: stopping.Token);
+
+        Task<EngineStartResult> start = rig.Control.StartAsync(Node(), CancellationToken.None);
+        await stopping.CancelAsync();
+
+        EngineStartResult result = await start.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(EngineStartResult.Failed, result.Outcome);
+        Assert.Equal(
+            "Stopped waiting for Junie Local for machine \"hub\", because the backend is shutting down. Its program was left running.",
+            result.Message);
+        Assert.Contains("the backend is shutting down", (await new Rig(new Gateway { RefusalsBeforeUp = -1 }, new StartProgram(), stopping: stopping.Token)
+            .Control.StartAsync(Node(), CancellationToken.None)).Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Logger.Warnings);
+    }
+
+    [Fact]
+    public async Task An_unexpected_error_of_a_start_is_logged_and_lets_go_of_the_card()
+    {
+        InstalledAndSet();
+        GraphicsCardGuard guard = new FakeCardComputer().Guard(Node(), FakeCardComputer.Strata(StrataHere));
+        Rig rig = NewRig(program: new StartProgram { Error = new InvalidOperationException("broken") }, cardGuard: guard);
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(EngineStartResult.Failed, result.Outcome);
+        Assert.Single(rig.Logger.Warnings);
+        Assert.True((await AskCardForStrataAsync(guard)).Clear);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_gateway_that_may_still_be_loading_keeps_the_card_until_it_answers_or_has_had_three_minutes_more(bool answers)
+    {
+        InstalledAndSet();
+        GraphicsCardGuard guard = new FakeCardComputer().Guard(Node(), FakeCardComputer.Strata(StrataHere));
+        // Ninety seconds are 45 pauses; the next one belongs to the wait for a late answer.
+        var rig = new Rig(new Gateway { RefusalsBeforeUp = -1 }, new StartProgram(), guard) { PausesBeforeHold = 45 };
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Contains("It may still be loading", result.Message, StringComparison.Ordinal);
+        AssertKeptForJunie(await AskCardForStrataAsync(guard));
+
+        if (answers)
+        {
+            rig.Gateway.RefusalsBeforeUp = 0;
+        }
+        else
+        {
+            rig.Clock.Advance(TimeSpan.FromMinutes(3));
+        }
+
+        rig.HeldPause.SetResult();
+        await Poll.UntilAsync(async () => (await AskCardForStrataAsync(guard)).Clear);
+        Assert.Equal(46, rig.Pauses.Count);
     }
 
     [Theory]

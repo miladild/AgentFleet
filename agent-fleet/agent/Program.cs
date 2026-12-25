@@ -223,7 +223,8 @@ app.SweepStaleCommandTemp();
 
 // The engines' own controls. A save that switches a machine to another engine turns the engines it no longer uses off through
 // them (see EngineTurnOff), and the machines list can start Junie Local when nothing listens. The fleet starts no engine by itself.
-var engineControl = new EngineControl(EngineControlSeams.Real(() => httpClientFactory.CreateClient(ConfigEndpoints.ModelListClientName)));
+var engineControl = new EngineControl(EngineControlSeams.Real(
+    () => httpClientFactory.CreateClient(ConfigEndpoints.ModelListClientName), loggerFactory.CreateLogger("AgentFleet.Engines"), app.Lifetime.ApplicationStopping));
 app.MapFleetStatusEndpoints(new StatusEndpointServices(healthMonitor, fleetOptions, modeService, planModeService, activityLog, engineControl));
 // The machines view: each Ollama server's installed models, and its graphics card and memory, read on this computer or over the
 // machine's SSH workspace with fixed commands (see MachineInventory). Its start route runs Junie Local's own program on the owner's
@@ -248,7 +249,8 @@ var engineTurnOff = new EngineTurnOff(
             ? "a plan is running or waiting to run"
             : app.Services.GetRequiredService<LabJobGate>().Running() is { } job ? $"{char.ToLowerInvariant(job[0])}{job[1..]} is running" : null,
         EngineRequests.Shared.IsServing,
-        OllamaAddress.IsThisMachine),
+        OllamaAddress.IsThisMachine,
+        GraphicsCardGuard.Shared),
     loggerFactory.CreateLogger("AgentFleet.Engines"));
 app.MapFleetConfigEndpoints(new ConfigEndpoints.Dependencies(
     new FleetConfigSource(fleetConfigStore, fleetOptions, defaultContextLength, planSettings), toolSurface, router, loggerFactory, engineTurnOff));
