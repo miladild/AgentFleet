@@ -118,11 +118,12 @@ A tests step is sent back for repair in these cases:
 | A JavaScript or TypeScript test is named after key presses, clicks or announcements, but only looks for words in an HTML page the plan names (outcome `page-text`) | It passes when the markup is there and no code does it. Sent back once only |
 | A comment in a test puts the behaviour off, such as "will be tested in integration tests" or "for now, just check" (outcome `postponed`) | The tests are frozen after the step, so what is left out is never checked. Sent back once only |
 | A JavaScript or TypeScript test holds an assertion that cannot fail, such as `assert.ok(true)` or `expect(1).toBe(1)` (outcome `empty-assertion`) | It stands where a check should be, so the behaviour is never checked. Sent back once only |
+| A Node test file leaves a timer, a socket or a server open after its last test (outcome `left-open`) | The fleet ends such a run itself, but the project's own test command waits for ever once the file is part of it. Sent back once only |
 | Unreadable results | The runner cannot count tests |
 | Implementation edits | A tests step must change only tests |
 | Unknown changes, including files too large for the change snapshot | The runner cannot prove only tests changed |
 
-When the [second opinion](plan-runs-reference.md#the-second-opinion) is on for the tests step, a model that did not write the tests also reads them before they are fixed. It compares the values that the tests demand with each other and with the step's text, because two tests that contradict each other fail like any other new test and no code can ever pass them. What it finds goes back to the writer, twice at most; after that the tests are accepted on their check.
+When the [second opinion](plan-runs-reference.md#the-second-opinion) is on for the tests step, a model that did not write the tests also reads them before they are fixed. It compares the values that the tests demand with each other and with the step's text, because two tests that contradict each other fail like any other new test and no code can ever pass them. What it finds goes back to the writer, twice at most; after that the tests are accepted on their check, and at the first red check of the next step a second model is asked whether they or the code is wrong.
 
 A failing assertion whose message quotes an error (a parse error from a corrupt file, for example) is a failing test, not a build error. Only errors outside the failing tests' own detail lines, and files that did not load, are read as build or syntax errors.
 
@@ -225,10 +226,11 @@ That cause is retried automatically, as `check-kept-failing` is.
 
 ### When a second model finds the test wrong
 
-With the second opinion on (`review: auto` on the plan or the step), a second model is asked who is wrong: the test or the code. It is asked once in a pass of the step, when only frozen tests fail and either
+With the second opinion on (`review: auto` on the plan or the step), a second model is asked who is wrong: the test or the code. It is asked once in a pass of the step, when only frozen tests fail and one of these holds:
 
-- they failed in the same way in two rounds in a row, or
-- the step's model disputed one.
+- they failed in the same way in two rounds in a row;
+- the step's model disputed one;
+- nobody has read their last version, because they were sent back twice before.
 
 It is never the model that writes the code. It gets the fixed tests, the code as it is and the output of the check. Its answer is a `fixed-tests-review` event.
 

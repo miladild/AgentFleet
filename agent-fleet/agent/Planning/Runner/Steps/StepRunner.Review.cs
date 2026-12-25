@@ -33,7 +33,7 @@ internal sealed partial class StepRunner
             return null;
         }
 
-        if (isTests && _collaborators.Core.Store.StepEventsSinceRetry(latest.Id, step.Id).Count(IsFailedReview) >= MostTestsSentBack)
+        if (isTests && AcceptedWithoutLastReview(latest.Id, step.Id))
         {
             notes.Add("The tests were sent back twice after a review, so they are accepted on their check.", "Skipped");
             return null;
@@ -64,6 +64,10 @@ internal sealed partial class StepRunner
 
     private static string ReviewPrompt(PlanRecord plan, PlanStep step, ReviewMaterial material, bool isTests) =>
         isTests ? TestsReview.BuildPrompt(plan, step, material) : StepReview.BuildPrompt(plan, step, material);
+
+    // Tests that were sent back as often as allowed: nobody has read their last version.
+    private bool AcceptedWithoutLastReview(string planId, int stepId) =>
+        _collaborators.Core.Store.StepEventsSinceRetry(planId, stepId).Count(IsFailedReview) >= MostTestsSentBack;
 
     private static bool IsFailedReview(PlanRunEvent runEvent) => runEvent is { Kind: RunEventKind.StepReview, FailureClass: "Failed" };
 

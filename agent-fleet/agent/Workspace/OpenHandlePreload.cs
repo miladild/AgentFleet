@@ -120,6 +120,16 @@ internal static partial class OpenHandlePreload
                "rather than adding flags. Do not run the same command again unchanged: it will end the same way.";
     }
 
+    /// <summary>
+    /// What the writer of new tests is told when its file leaves something open. This run was ended for it, but the project's own test
+    /// command is not: it waits for ever once the file is part of it, and by then the tests are frozen.
+    /// </summary>
+    internal static string NewTestsFeedback(IReadOnlyList<string> open) =>
+        $"The new tests ran, but something is still open after the last one ({string.Join("; ", open)}). The project's own test command would never end with this file in it, " +
+        "and nobody can change the file after this step. Look at what the code under test starts when the test loads it: replace its timers and sockets with stand-ins " +
+        "(setTimeout, setInterval, WebSocket), as the other tests of this project do. Close what the test opens itself in a finally block or an after hook, so that it is closed when an assertion fails too. " +
+        "Do not add flags to the command, and do not call process.exit.";
+
     // The commands of a shell line as positions in it: the text between the operators && || | and ;, leaving out what is quoted.
     private static IEnumerable<(int Start, int End)> Commands(string line)
     {

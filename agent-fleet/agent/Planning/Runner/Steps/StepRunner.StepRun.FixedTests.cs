@@ -9,14 +9,18 @@ internal sealed partial class StepRunner
         private bool _fixedTestsRead;
 
         /// <summary>
-        /// Asks a second model about fixed tests that failed in the same way twice, or that the step's model disputed. True when the
-        /// tests were opened again: this step then waits for them.
+        /// Asks a second model about fixed tests that failed in the same way twice, that the step's model disputed, or whose last version
+        /// nobody has read. True when the tests were opened again: this step then waits for them.
         /// </summary>
         private async Task<bool> SendWrongTestsBackAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
-            bool suspicious = judged.Outcome.SameAsPrevious || model.Dispute is not null;
-            if (_fixedTestsRead || !suspicious || _deferPlanBlock || Options.TestFirst != TestFirstMode.On || Options.IsTestFirstTestsStep(_step) ||
+            if (_fixedTestsRead || _deferPlanBlock || Options.TestFirst != TestFirstMode.On || Options.IsTestFirstTestsStep(_step) ||
                 !PlanSecondOpinion.IsOn(_plan, _step) || FrozenTests.SetThatFails(_plan, _lastCheckOutput) is not { } set)
+            {
+                return false;
+            }
+
+            if (!judged.Outcome.SameAsPrevious && model.Dispute is null && !_runner.AcceptedWithoutLastReview(_plan.Id, set.StepId))
             {
                 return false;
             }

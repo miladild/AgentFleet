@@ -20,8 +20,10 @@ public sealed class PlanRunnerTestsFixedTestsReview : PlanRunnerTestBase
 
     private static bool IsQuestion(FakeAuditCall audit) => audit.Message.Contains("find out who is wrong", StringComparison.Ordinal);
 
+    private static bool IsTestsReview(FakeAuditCall audit) => audit.Message.Contains("two lines demand different values for the same thing", StringComparison.Ordinal);
+
     // A tests step that writes a wrong test and corrects it when it is told to, and a code step whose check passes with the corrected test and code.
-    private async Task<Outcome> RunAsync(string answer, string review = PlanSecondOpinion.Auto, bool corrects = true)
+    private async Task<Outcome> RunAsync(string answer, string review = PlanSecondOpinion.Auto, bool corrects = true, string? testsReview = null)
     {
         Outcome? outcome = null;
         await WithGitProjectAsync(async project =>
@@ -35,11 +37,13 @@ public sealed class PlanRunnerTestsFixedTestsReview : PlanRunnerTestBase
                 if (calls++ == 0) WriteProjectFile(project, LimitTestFile, WrongTest);
                 else if (prompt.Contains("Your tests were accepted and fixed", StringComparison.Ordinal))
                     WriteProjectFile(project, LimitTestFile, corrects ? CorrectedTest : WrongTest + $"// {calls}\n");
+                else if (prompt.Contains("The tests must still fail while the feature is missing", StringComparison.Ordinal))
+                    WriteProjectFile(project, LimitTestFile, WrongTest + $"// {calls}\n");
                 else WriteProjectFile(project, "src/limit.cs", $"version {calls}\n");
                 return Task.FromResult("Done.");
             })
             {
-                Auditor = audit => new StepAgentReply(IsQuestion(audit) ? answer : Agreement, 0, false)
+                Auditor = audit => new StepAgentReply(IsQuestion(audit) ? answer : IsTestsReview(audit) ? testsReview ?? Agreement : Agreement, 0, false)
             };
             string Check(string command) => command != "dotnet test" ? BuildPassOutput
                 : File.ReadAllText(testPath) == CorrectedTest && File.ReadAllText(Path.Combine(project, "src", "limit.cs")).StartsWith("version", StringComparison.Ordinal) ? TestsPassOutput : TestsFailOutput;
@@ -61,6 +65,19 @@ public sealed class PlanRunnerTestsFixedTestsReview : PlanRunnerTestBase
         Assert.Equal([2, 1], run.Of(RunEventKind.StepRetried).Select(runEvent => runEvent.StepId));
         Assert.Equal(Sha256Upper(CorrectedTest), Assert.Single(Assert.Single(run.Plan.FrozenTests!).Files).Sha256);
     }
+
+    [Fact]
+    public async Task Tests_whose_last_version_nobody_read_are_questioned_at_their_first_failure()
+    {
+        Outcome trusted = await RunAsync(TestIsWrong);
+        Outcome doubted = await RunAsync(TestIsWrong, testsReview: "MISSING | rejects_zero: demanded twice | two values\nRESULT: FAIL");
+
+        Assert.Equal(2, RoundsBeforeTheQuestion(trusted));
+        Assert.Equal(1, RoundsBeforeTheQuestion(doubted));
+    }
+
+    private static int RoundsBeforeTheQuestion(Outcome run) => run.Of(RunEventKind.AttemptEnded).Count(runEvent =>
+        runEvent.StepId == 2 && runEvent.AtUtc <= run.Of(RunEventKind.FixedTestsReview).First().AtUtc);
 
     [Fact]
     public async Task The_question_shows_the_fixed_test_the_code_and_the_failure()

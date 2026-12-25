@@ -137,6 +137,23 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
         });
     }
 
+    [Fact]
+    public async Task Test_first_Tests_that_leave_something_open_are_sent_back_once()
+    {
+        const string output = "Exit code: 1\n✖ the cards are sorted (1ms)\n[open-after-tests] Timeout, Timeout\nℹ tests 1\nℹ fail 1\n";
+        const string test = "test('the cards are sorted', () => {\n  assert.deepEqual(order(loadBoard()), ['A', 'B']);\n});\n";
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            var setup = WorkerPlan(project, LimitTestsStep("test/board.test.ts"));
+            var fake = WritesTestRounds(project, "test/board.test.ts", test, test + "// again\n");
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
+                setup.Options, setup.Health, () => output).RunPlanAsync(setup.Plan.Id, default);
+            Assert.Equal(["left-open", "accepted"], AcceptedOutcomes(Store.Get(setup.Plan.Id)!));
+            Assert.Contains("still open after the last one (Timeout, Timeout)", fake.Calls[1].Prompt);
+        });
+    }
+
     [Theory]
     [InlineData("node --test test/limit.test.ts", "test/limit.test.ts", true)]
     [InlineData("node --test", "test/limit.test.mts", true)]

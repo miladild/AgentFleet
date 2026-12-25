@@ -29,7 +29,7 @@ internal sealed partial class FrozenTestKeeper
     /// <summary>
     /// Decides whether a tests step is accepted: refuses placeholder tests, tests that use an undeclared name,
     /// tests that import names from a classic browser script, tests that only read source text or a page,
-    /// tests that say they leave their behaviour out or hold an assertion that cannot fail (each of these once)
+    /// tests that say they leave their behaviour out, hold an assertion that cannot fail or leave something open (each of these once)
     /// and requirements that no test covers,
     /// records a test-first run event, and returns the step's completion.
     /// </summary>
@@ -44,6 +44,7 @@ internal sealed partial class FrozenTestKeeper
         decision = RefuseUndeclaredNames(plan, step, check.Output, changedFiles, decision);
         decision = RefuseClassicScriptImports(plan, step, changedFiles, decision);
         decision = SendBackTestsThatRunNothing(plan, step, changedFiles, decision);
+        decision = SendBackOnce(plan, step, decision, "left-open", OpenHandlePreload.ResourceFrom(check.Output) is { } open ? [open] : [], OpenHandlePreload.NewTestsFeedback);
         IReadOnlyList<PlanRequirement>? covered = null;
         if (decision.Accepted && plan.Requirements is { Count: > 0 } requirements && IsLastTestsStep(plan, step))
         {
