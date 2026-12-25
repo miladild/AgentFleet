@@ -124,6 +124,7 @@ public sealed class ClassicScriptsTests
         Assert.Contains("src/web/index.html loads it with a plain script tag, test/board.test.ts runs its text", feedback);
         Assert.Contains("the way test/board.test.ts does", feedback);
         Assert.Contains("new module file", feedback);
+        Assert.Contains("keep the listeners", feedback);
         Assert.Contains("with node:vm", ClassicScripts.Advice(new ClassicScript(Script, PageFile, null)));
     }
 }

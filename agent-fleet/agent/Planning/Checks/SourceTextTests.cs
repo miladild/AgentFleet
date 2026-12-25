@@ -8,9 +8,6 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class SourceTextTests
 {
-    [GeneratedRegex(@"(?i)\.[cm]?[jt]sx?$")]
-    private static partial Regex ScriptFile();
-
     [GeneratedRegex(@"(?<comment>//[^\r\n]*|/\*[\s\S]*?\*/)|'(?:[^'\\\r\n]|\\.)*'|""(?:[^""\\\r\n]|\\.)*""|`(?:[^`\\]|\\[\s\S])*`")]
     private static partial Regex CommentOrString();
 
@@ -34,19 +31,16 @@ internal static partial class SourceTextTests
     /// <param name="planFiles">The files that the plan's steps name, inside the project folder.</param>
     internal static IReadOnlyList<string> Find(TestFileText test, IEnumerable<string> planFiles)
     {
-        if (!ScriptFile().IsMatch(test.Path)) return [];
+        if (!ScriptTests.IsScript(test.Path)) return [];
 
-        // Comments become blanks, so that positions and line numbers stay the same.
-        string code = CommentOrString().Replace(test.Text, found =>
-            found.Groups["comment"].Success ? Regex.Replace(found.Value, @"[^\n]", " ") : found.Value);
+        string code = WithoutComments(test.Text);
         if (RunsText().IsMatch(code)) return [];
 
         // A script outside any folder is not judged: a test may write and read a file of that name in a folder of its own.
-        string[] scripts = [.. planFiles.Select(file => file.Replace('\\', '/')).Where(file => file.Contains('/') && ScriptFile().IsMatch(file) && !TestPaths.IsTestPath(file))];
+        string[] scripts = [.. planFiles.Select(file => file.Replace('\\', '/')).Where(file => file.Contains('/') && ScriptTests.IsScript(file) && !TestPaths.IsTestPath(file))];
         var found = new List<string>();
-        foreach (Match read in ReadsFile().Matches(code))
+        foreach ((Match read, string path) in FileReads(code))
         {
-            string path = PathOf(code, read);
             if (scripts.FirstOrDefault(script => path.EndsWith("/" + script, StringComparison.OrdinalIgnoreCase)) is { } script &&
                 OnlyLooksForWords(code, read))
             {
@@ -56,6 +50,15 @@ internal static partial class SourceTextTests
 
         return found;
     }
+
+    /// <summary>The text with its comments as blanks, so that positions and line numbers stay the same.</summary>
+    internal static string WithoutComments(string text) => CommentOrString().Replace(text, found =>
+        found.Groups["comment"].Success ? Regex.Replace(found.Value, @"[^\n]", " ") : found.Value);
+
+    /// <summary>Each variable that is given the text of a file (the group "name" of the match), with the path as far as the code shows it.</summary>
+    /// <param name="code">The test file's text without its comments.</param>
+    internal static IEnumerable<(Match Read, string Path)> FileReads(string code) =>
+        ReadsFile().Matches(code).Select(read => (read, PathOf(code, read)));
 
     // The path's quoted parts joined by slashes, taken from the call, or from the variable that the call is given.
     private static string PathOf(string code, Match read)

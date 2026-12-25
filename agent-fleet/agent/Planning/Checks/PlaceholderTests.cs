@@ -53,17 +53,16 @@ internal static partial class PlaceholderTests
     // The JavaScript and TypeScript tests that reach a call to assert.fail on every path: nothing in the test can jump past it.
     private static IReadOnlyList<string> NeverPasses(string relativePath, string text)
     {
-        if (!ScriptFile().IsMatch(relativePath)) return [];
+        if (!ScriptTests.IsScript(relativePath)) return [];
 
-        // Comments and strings become blanks, so that braces and words in them do not count and line numbers stay the same.
-        string code = CommentOrString().Replace(text, found => LineCharacter().Replace(found.Value, " "));
+        string code = ScriptTests.CodeOnly(text);
         var found = new List<string>();
-        foreach (Match opener in TestBody().Matches(code))
+        foreach (ScriptTest test in ScriptTests.In(text))
         {
-            string body = code[(opener.Index + opener.Length)..EndOfBlock(code, opener.Index + opener.Length)];
+            string body = code[test.Start..test.End];
             Match fail = AlwaysFails().Match(body);
             if (!fail.Success || MayNotReach().IsMatch(body[..fail.Index]) || Catches().IsMatch(body)) continue;
-            int line = code.AsSpan(0, opener.Index + opener.Length + fail.Index).Count('\n');
+            int line = code.AsSpan(0, test.Start + fail.Index).Count('\n');
             found.Add(Shown(relativePath, line, text.Split('\n')[line].Trim()));
         }
 
@@ -72,31 +71,6 @@ internal static partial class PlaceholderTests
 
     private static string Shown(string relativePath, int index, string line) =>
         $"{relativePath} line {index + 1}: {(line.Length <= 120 ? line : line[..120])}";
-
-    // The position of the brace that closes the block which starts at the given position, or the end of the text.
-    private static int EndOfBlock(string code, int start)
-    {
-        int depth = 1;
-        for (int index = start; index < code.Length; index++)
-        {
-            if (code[index] == '{') depth++;
-            else if (code[index] == '}' && --depth == 0) return index;
-        }
-
-        return code.Length;
-    }
-
-    [GeneratedRegex(@"(?i)\.[cm]?[jt]sx?$")]
-    private static partial Regex ScriptFile();
-
-    [GeneratedRegex(@"//[^\r\n]*|/\*[\s\S]*?\*/|'(?:[^'\\\r\n]|\\.)*'|""(?:[^""\\\r\n]|\\.)*""|`(?:[^`\\]|\\[\s\S])*`")]
-    private static partial Regex CommentOrString();
-
-    [GeneratedRegex(@"[^\n]")]
-    private static partial Regex LineCharacter();
-
-    [GeneratedRegex(@"(?<![\w$.])(?:test|it|specify)(?:\.only)?\s*\(\s*,\s*(?:async\s*)?(?:\([^(){}]*\)\s*=>|function\s*\([^(){}]*\))\s*\{")]
-    private static partial Regex TestBody();
 
     [GeneratedRegex(@"(?<![\w$.])(?:assert\.fail|expect\.fail|assert\.ok\s*\(\s*false|assert\s*\(\s*false)\b")]
     private static partial Regex AlwaysFails();

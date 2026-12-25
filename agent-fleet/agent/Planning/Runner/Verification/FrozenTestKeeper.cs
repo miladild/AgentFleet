@@ -28,7 +28,8 @@ internal sealed partial class FrozenTestKeeper
 
     /// <summary>
     /// Decides whether a tests step is accepted: refuses placeholder tests, tests that use an undeclared name,
-    /// tests that import names from a classic browser script, tests that only read source text (once)
+    /// tests that import names from a classic browser script, tests that only read source text or a page,
+    /// tests that say they leave their behaviour out (each of these once)
     /// and requirements that no test covers,
     /// records a test-first run event, and returns the step's completion.
     /// </summary>
@@ -42,7 +43,7 @@ internal sealed partial class FrozenTestKeeper
         decision = RefusePlaceholderTests(plan, step, changedFiles, decision);
         decision = RefuseUndeclaredNames(plan, step, check.Output, changedFiles, decision);
         decision = RefuseClassicScriptImports(plan, step, changedFiles, decision);
-        decision = SendBackSourceTextTests(plan, step, changedFiles, decision);
+        decision = SendBackTestsThatRunNothing(plan, step, changedFiles, decision);
         IReadOnlyList<PlanRequirement>? covered = null;
         if (decision.Accepted && plan.Requirements is { Count: > 0 } requirements && IsLastTestsStep(plan, step))
         {
@@ -91,23 +92,30 @@ internal sealed partial class FrozenTestKeeper
         return [.. TestFilesOf(plan, step, changedFiles).Where(file => changed.Contains(file.Path))];
     }
 
-    // Sent back once only: now and then the text of a file is all that can be tested.
-    private TestFirstDecision SendBackSourceTextTests(PlanRecord plan, PlanStep step, IReadOnlyList<string>? changedFiles, TestFirstDecision decision)
+    private TestFirstDecision SendBackTestsThatRunNothing(PlanRecord plan, PlanStep step, IReadOnlyList<string>? changedFiles, TestFirstDecision decision)
     {
-        if (!decision.Accepted || changedFiles is null || _store.StepEventsSinceRetry(plan.Id, step.Id).Any(runEvent =>
-                runEvent.Kind == RunEventKind.TestFirst && runEvent.Detail?.Contains($"\"{SourceTextOutcome}\"", StringComparison.Ordinal) == true))
+        if (!decision.Accepted || changedFiles is null)
         {
             return decision;
         }
 
         string[] planFiles = [.. plan.Steps.SelectMany(candidate => candidate.Files)];
-        IReadOnlyList<string> found = [.. ChangedTests(plan, step, changedFiles).SelectMany(file => SourceTextTests.Find(file, planFiles))];
-        return found.Count > 0
-            ? decision with { Outcome = SourceTextOutcome, Feedback = SourceTextTests.Feedback(found) }
-            : decision;
+        IReadOnlyList<TestFileText> tests = ChangedTests(plan, step, changedFiles);
+        decision = SendBackOnce(plan, step, decision, "source-text", [.. tests.SelectMany(file => SourceTextTests.Find(file, planFiles))], SourceTextTests.Feedback);
+        decision = SendBackOnce(plan, step, decision, "page-text", PageTextTests.Find(tests, planFiles), PageTextTests.Feedback);
+        return SendBackOnce(plan, step, decision, "postponed", [.. tests.SelectMany(PostponedTests.Find)], PostponedTests.Feedback);
     }
 
-    private const string SourceTextOutcome = "source-text";
+    // Once only for each outcome: now and then the text of a file is all that can be tested, and a comment can be misread.
+    private TestFirstDecision SendBackOnce(PlanRecord plan, PlanStep step, TestFirstDecision decision, string outcome,
+        IReadOnlyList<string> found, Func<IReadOnlyList<string>, string> feedback)
+    {
+        bool sentBackBefore = _store.StepEventsSinceRetry(plan.Id, step.Id).Any(runEvent =>
+            runEvent.Kind == RunEventKind.TestFirst && runEvent.Detail?.Contains($"\"{outcome}\"", StringComparison.Ordinal) == true);
+        return decision.Accepted && found.Count > 0 && !sentBackBefore
+            ? decision with { Outcome = outcome, Feedback = feedback(found) }
+            : decision;
+    }
 
     private static TestFirstDecision RefuseUndeclaredNames(PlanRecord plan, PlanStep step, string? output, IReadOnlyList<string>? changedFiles, TestFirstDecision decision)
     {

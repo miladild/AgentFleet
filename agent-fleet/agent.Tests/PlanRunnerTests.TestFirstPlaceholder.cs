@@ -100,6 +100,26 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
         });
     }
 
+    // The model never really repairs the test: each rule sends the step back once and no more.
+    [Fact]
+    public async Task Test_first_Tests_that_only_read_the_page_or_put_the_behaviour_off_are_sent_back_once_each()
+    {
+        const string output = "Exit code: 1\n✖ the menu opens with the arrow keys (1ms)\nℹ tests 1\nℹ fail 1\n";
+        const string reads = "test('the menu opens with the arrow keys', () => {\n  const html = readFileSync('src/web/index.html', 'utf8');\n" +
+            "  // For now, just verify the structure\n  assert.match(html, /tabindex/);\n});\n";
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            var setup = WorkerPlan(project, LimitTestsStep("test/menu.test.ts") with { Files = ["test/menu.test.ts", "src/web/index.html"] });
+            var fake = WritesTestRounds(project, "test/menu.test.ts", reads, reads + "// again\n", reads + "// and again\n");
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
+                setup.Options, setup.Health, () => output).RunPlanAsync(setup.Plan.Id, default);
+            Assert.Equal(["page-text", "postponed", "accepted"], AcceptedOutcomes(Store.Get(setup.Plan.Id)!));
+            Assert.Contains("test/menu.test.ts line 1: test('the menu opens with the arrow keys'", fake.Calls[1].Prompt);
+            Assert.Contains("test/menu.test.ts line 3: // For now, just verify the structure", fake.Calls[2].Prompt);
+        });
+    }
+
     [Theory]
     [InlineData("node --test test/limit.test.ts", "test/limit.test.ts", true)]
     [InlineData("node --test", "test/limit.test.mts", true)]

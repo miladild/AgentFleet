@@ -111,8 +111,13 @@ internal static partial class ClassicScripts
         string how = script.ExampleTest is null ? "with node:vm and simple stand-ins for the page" : $"the way {script.ExampleTest} does";
         return $"{script.Path} is a classic browser script ({string.Join(", ", uses)}), so it cannot have an `export` and a test cannot import names from it. " +
             $"Read its text and run it {how}, or test a pure helper that the next step puts in a new module file of its own, " +
-            "loaded with `await import()` inside each test.";
+            "loaded with `await import()` inside each test. " + EventAdvice;
     }
+
+    /// <summary>How a test of a browser script can cause an event, which stand-ins that ignore their listeners cannot.</summary>
+    internal const string EventAdvice =
+        "To test keys, clicks or timers, let the stand-ins keep the listeners that the script adds with addEventListener, call them with a small event " +
+        "such as { key: \"ArrowDown\", preventDefault() {} }, and check what changed on the page.";
 
     [GeneratedRegex(@"(?i)\.[cm]?[jt]sx?$")]
     private static partial Regex ScriptFile();
