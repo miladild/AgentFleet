@@ -34,8 +34,11 @@ internal static class TestsReview
         - two lines demand different values for the same thing: the same field of the same result, the same default, the same input;
         - a line contradicts what its own input says, or the way the other lines treat such an input;
         - a value that the step's text names differently, or that a correct program would not give for this input (work it out);
-        - a test that reads the text of a source file instead of running it, or that would pass without the feature.
-        Do not report style, naming, or a test that you would only have written in another way. When you are not sure that a correct program must fail, leave it out.
+        - a test that reads the text of a source file instead of running it, or that would pass without the feature;
+        - a test that prepares an input and never gives it to the code, so that its name promises more than it checks;
+        - a test that looks at a result too early: where the code it loads fetches, awaits or sets timers first, the test has to wait for that. Read the existing file that the test loads (read_file) and follow what happens between the call and the assertion.
+        A test may load a new file that the step's text does not name: that is no problem.
+        Do not report style, naming, or a test that you would only have written in another way. When you are not sure that a correct program must fail, leave it out. Decide first, and write the line only for what is wrong.
         When there is no problem, write one line: OK | the tests agree with each other and with the step's text | the number of assertions you compared.
         End with one line: RESULT: PASS when no line starts with MISSING, or RESULT: FAIL.
         """;

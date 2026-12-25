@@ -178,9 +178,9 @@ internal static partial class StepReview
 
     private static ReviewVerdict ParseList(string[] lines)
     {
-        // A file that the reviewer did not see says nothing about the work, whichever word the line starts with.
+        // A file that the reviewer did not see says nothing about the work, whichever word the line starts with, and neither does a line that takes itself back.
         string[] missing = [.. lines.Select(line => ListedRequirement().Match(line))
-            .Where(line => line.Success && line.Groups["word"].Value == "MISSING" && !NotSeen().IsMatch(line.Groups["text"].Value))
+            .Where(line => line.Success && line.Groups["word"].Value == "MISSING" && !SaysNothing().IsMatch(line.Groups["text"].Value))
             .Select((line, index) => $"{index + 1}. {line.Groups["text"].Value.Trim()}")];
         if (missing.Length > 0)
         {
@@ -196,8 +196,8 @@ internal static partial class StepReview
     [GeneratedRegex(@"^[\s\-*`\d.]*(?<word>OK|MISSING|UNKNOWN)[*`]*\s*\|(?<text>.*)$")]
     private static partial Regex ListedRequirement();
 
-    [GeneratedRegex(@"\b(?:not (?:shown|provided|visible|included|among)|unshown|UNKNOWN|(?:cannot|can't|could not|unable to) (?:be )?(?:confirm|verif|check|see))", RegexOptions.IgnoreCase)]
-    private static partial Regex NotSeen();
+    [GeneratedRegex(@"\b(?:(?:not|no) (?:a |an |really a |actually a )?(?:problem|issue)\b|not (?:shown|provided|visible|included|among)|unshown|UNKNOWN|(?:cannot|can't|could not|unable to) (?:be )?(?:confirm|verif|check|see))", RegexOptions.IgnoreCase)]
+    private static partial Regex SaysNothing();
 
     [GeneratedRegex(@"^\W*RESULT\W+(?:PASS|FAIL)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ClosingLine();

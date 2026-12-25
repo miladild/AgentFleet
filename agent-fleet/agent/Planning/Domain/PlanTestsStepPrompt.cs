@@ -28,6 +28,7 @@ internal static class PlanTestsStepPrompt
         later tests what this step asks for. Never write an assertion that cannot fail, such as `assert.ok(true)`.
         All tests together must be able to pass: the same input, default or field has one expected value in the whole file. Take it from the task's text;
         where the text leaves it open, choose once and keep to it. Before you finish, read your tests once more and compare the values they expect.
+        Read the existing code that a test calls. Where that code fetches, awaits or sets a timer first, let the test wait for it before it looks at the result.
         Run just those tests with the approved check. A real failing test is the required
         outcome; a build error or an import error is not. In JavaScript and TypeScript, load a module that does not exist yet with `await import()` inside each test:
         a static import of it stops the whole file. If tests cannot import the code under test, say so with report_blocker.

@@ -219,6 +219,15 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     }
 
     [Fact]
+    public void A_line_that_takes_itself_back_is_not_a_finding()
+    {
+        ReviewVerdict verdict = StepReview.Parse(
+            "MISSING | loads a file the text does not name | acceptable. Not a problem per se.\nMISSING | never uses the bad settings | badStored\nRESULT: FAIL");
+
+        Assert.Equal("1. never uses the bad settings | badStored", verdict.Text);
+    }
+
+    [Fact]
     public void The_reviewer_also_sees_the_unchanged_files_that_the_step_names()
     {
         foreach (string name in new[] { "a.ts", "b.ts", ".gitignore", ".env", "other.ts", "a.test.ts" }) File.WriteAllText(Path.Combine(ProjectDirectory, name), "text of " + name);
