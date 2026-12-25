@@ -1,3 +1,6 @@
+using System.ClientModel;
+using System.ClientModel.Primitives;
+using System.Net;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -121,6 +124,42 @@ public sealed class OvernightTests : IDisposable
 
         Assert.Equal("from the hub", string.Concat(words));
         Assert.False((await health.GetNodeAsync("hub")).Ready);
+    }
+
+    // Tries once more without the usual wait.
+    private sealed class QuickRetry() : ClientRetryPolicy(maxRetries: 1)
+    {
+        protected override TimeSpan GetNextDelay(PipelineMessage message, int tryCount) => TimeSpan.Zero;
+    }
+
+    [Theory]
+    [InlineData("dropped connection", true)]
+    [InlineData("timeout", true)]
+    [InlineData("409", true)]
+    [InlineData("503", true)]
+    [InlineData("400", false)]
+    public async Task A_machine_reached_through_the_OpenAI_client_is_replaced_by_the_fallback_when_it_cannot_take_the_request(string failure, bool replaced)
+    {
+        var server = new ReplyHandler(_ => failure switch
+        {
+            "dropped connection" => throw new HttpRequestException("connection reset"),
+            "timeout" => throw new TaskCanceledException("too slow"),
+            _ => ReplyHandler.Response("""{"error":{"message":"no"}}""", status: Enum.Parse<HttpStatusCode>(failure))
+        });
+        IChatClient worker = OllamaNodeClient.Create(new OllamaNodeConnection(new Uri("http://127.0.0.1:18080/v1"), "m", NodeApi.OpenAi, 8192,
+            TimeSpan.FromSeconds(10), Handler: server, RetryPolicy: new QuickRetry()), NullLogger.Instance);
+        (ResilientChatClient client, _) = Resilient(worker, new Answers("from ", "the hub"));
+
+        async Task<string> AskAsync() => (await client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")]).ToChatResponseAsync()).Text;
+
+        if (replaced)
+        {
+            Assert.Equal("from the hub", await AskAsync());
+        }
+        else
+        {
+            Assert.Equal(failure, (await Assert.ThrowsAsync<ClientResultException>(AskAsync)).Status.ToString());
+        }
     }
 
     [Fact]

@@ -35,7 +35,8 @@ internal sealed record PlanLimits(
     PlanLimit RunHours,
     PlanLimit ToolCallsPerRound,
     PlanLimit RoundsPerStage,
-    PlanLimit AttemptsPerStep)
+    PlanLimit AttemptsPerStep,
+    PlanLimit ModelWaitMinutes)
 {
     /// <summary>Every limit at its built-in default.</summary>
     public static PlanLimits Defaults { get; } = Resolve(null, FleetSettings.Defaults);
@@ -64,7 +65,8 @@ internal sealed record PlanLimits(
             Pick(PlanLimitRanges.RunHours),
             Pick(PlanLimitRanges.ToolCallsPerRound),
             Pick(PlanLimitRanges.RoundsPerStage),
-            Pick(PlanLimitRanges.AttemptsPerStep));
+            Pick(PlanLimitRanges.AttemptsPerStep),
+            Pick(PlanLimitRanges.ModelWaitMinutes));
     }
 
     /// <summary>
@@ -86,6 +88,7 @@ internal sealed record PlanLimits(
         PlanLimitRanges.ToolCallsPerRoundName => ToolCallsPerRound,
         PlanLimitRanges.RoundsPerStageName => RoundsPerStage,
         PlanLimitRanges.AttemptsPerStepName => AttemptsPerStep,
+        PlanLimitRanges.ModelWaitMinutesName => ModelWaitMinutes,
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a plan-run limit.")
     };
 
@@ -93,5 +96,6 @@ internal sealed record PlanLimits(
     public string Describe() =>
         $"{PlanLimitRanges.AttemptMinutesName}={AttemptMinutes}, {PlanLimitRanges.StepMinutesName}={StepMinutes}, " +
         $"{PlanLimitRanges.RunHoursName}={RunHours}, {PlanLimitRanges.ToolCallsPerRoundName}={ToolCallsPerRound}, " +
-        $"{PlanLimitRanges.RoundsPerStageName}={RoundsPerStage}, {PlanLimitRanges.AttemptsPerStepName}={AttemptsPerStep}";
+        $"{PlanLimitRanges.RoundsPerStageName}={RoundsPerStage}, {PlanLimitRanges.AttemptsPerStepName}={AttemptsPerStep}, " +
+        $"{PlanLimitRanges.ModelWaitMinutesName}={ModelWaitMinutes}";
 }

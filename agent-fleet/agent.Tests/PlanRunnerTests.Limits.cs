@@ -24,7 +24,7 @@ public sealed class PlanRunnerTestsLimits : PlanRunnerTestBase
 
         string firstOptions = Assert.Single(EventsOf(Store.Get(first.Id)!, "harness-options")).Detail;
         Assert.EndsWith(
-            "; limits: attemptMinutes=45 (fleet), stepMinutes=240 (default), runHours=8 (default), toolCallsPerRound=25 (default), roundsPerStage=3 (default), attemptsPerStep=4 (fleet)",
+            "; limits: attemptMinutes=45 (fleet), stepMinutes=240 (default), runHours=8 (default), toolCallsPerRound=25 (default), roundsPerStage=3 (default), attemptsPerStep=4 (fleet), modelWaitMinutes=10 (default)",
             firstOptions, StringComparison.Ordinal);
         string secondOptions = Assert.Single(EventsOf(Store.Get(second.Id)!, "harness-options")).Detail;
         Assert.Contains("limits: attemptMinutes=30 (default), stepMinutes=90 (fleet)", secondOptions, StringComparison.Ordinal);

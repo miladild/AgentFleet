@@ -7,7 +7,13 @@ export type FleetMessage = Notice & { reload?: boolean };
 
 /** What the draft looks like when it matches the saved configuration; comparing two snapshots tells whether anything changed. */
 export const snapshot = (data: FleetConfigData) =>
-  JSON.stringify({ nodes: data.nodes, triageModel: data.triageModel, limits: data.limits ?? null, testWriter: data.plan?.testWriterNode ?? null });
+  JSON.stringify({
+    nodes: data.nodes,
+    triageModel: data.triageModel,
+    limits: data.limits ?? null,
+    testWriter: data.plan?.testWriterNode ?? null,
+    heavyStepsOnHub: data.plan?.heavyStepsOnHub ?? false,
+  });
 
 /** The body of a save. The tool switches go as plain on and off flags. */
 export function toSavePayload(next: FleetConfigData) {

@@ -23,7 +23,9 @@ internal static class FleetHarness
         bool recoveryNoteEnabled = false)
     {
         (FleetToolRegistry toolRegistry, FleetContextJournal journal, FleetPlanModeService planModeService, FleetFunctionInvoker invoker) = services;
-        var builder = new ChatClientBuilder(fleetClient);
+        ChatClientBuilder builder = new ChatClientBuilder(fleetClient)
+            // Outermost, so that it sees a turn as the fleet's own function loop below left it.
+            .Use(inner => new EndedTurnChatClient(inner));
         if (recoveryNoteEnabled)
         {
             // Added only when the setting is on, so with it off the chain and the model input are exactly as before.
@@ -59,9 +61,10 @@ internal static class FleetHarness
     /// default instructions (they ask a model to explain its reasoning between tool calls, the opposite of what the plan steps
     /// measured), its compaction (fitting is per machine, in the node client), its web search (the fleet's own web tools are
     /// used), skills, to-dos, modes, file memory, its tool auto-approval and its telemetry (the agent is instrumented with the
-    /// fleet's allow-list). The agent client keeps its own function invocation innermost, so every tool call, the harness's
-    /// included, passes the fleet's tool policy once. The harness writes on the updates it streams, so it gets copies of them (see
-    /// OwnUpdatesChatClient).
+    /// fleet's allow-list). The harness puts a function loop of its own around the agent client's. The agent client's loop is the
+    /// inner one and answers a call first, so every call passes the fleet's tool policy once. When a call ends the turn there,
+    /// EndedTurnChatClient answers the reply's other calls, so that the harness's loop does not run them without that policy.
+    /// The harness writes on the updates it streams, so it gets copies of them (see OwnUpdatesChatClient).
     /// </summary>
     internal static HarnessAgent BuildAgent(IChatClient agentClient, string instructions, IList<AITool> tools,
         IEnumerable<AIContextProvider> contextProviders, ILoggerFactory? loggerFactory = null) =>

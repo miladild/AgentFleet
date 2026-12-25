@@ -19,7 +19,7 @@ internal sealed partial class MachineAssignment
         }
         catch (Exception exception)
         {
-            _logger.LogWarning(exception, "Could not probe model machine {Machine} during a plan outage wait.", machine);
+            _logger.LogWarning(exception, "Could not probe model machine {Machine} for a plan step.", machine);
             return new NodeHealthSnapshot(machine, string.Empty, false, false, false, DateTimeOffset.UtcNow, exception.Message);
         }
     }
@@ -57,20 +57,33 @@ internal sealed partial class MachineAssignment
 
     /// <summary>
     /// Waits out infrastructure failures of the failed model, one pause at a time, until the model answers a small probe again,
-    /// a model route is found (when <paramref name="allowRoute"/> is set), or the run deadline passes. Returns the model to use
-    /// and the wait count so far; a null model means the step gives up on this model.
+    /// a model route is found (when <paramref name="allowRoute"/> is set), or the run deadline passes. A step that waited as long as
+    /// limits.modelWaitMinutes borrows another machine's model, when it may and one is ready. Returns the model to use, the wait count
+    /// so far and whether the model is borrowed; a null model means the step gives up on this model.
     /// </summary>
-    internal async Task<(string? ModelOverride, int Waits)> WaitForInfrastructureRecoveryAsync(
+    internal async Task<(string? ModelOverride, int Waits, bool Borrowed)> WaitForInfrastructureRecoveryAsync(
         FailedAttempt failed,
         string? failure,
         int waits,
         CancellationToken cancellationToken,
         bool allowRoute = true)
     {
+        DateTimeOffset goneSince = _clock.UtcNow();
         while (!DeadlinePassed(failed.Attempt.Plan))
         {
+            if (allowRoute && await BorrowModelAsync(failed, goneSince, cancellationToken) is { } borrowed)
+            {
+                return (borrowed, waits, true);
+            }
+
             int waitNumber = ++waits;
-            TimeSpan delay = DelayWithinRunDeadline(failed.Attempt.Plan, _clock.TransientDelay(waitNumber - 1));
+            TimeSpan delay = _clock.TransientDelay(waitNumber - 1);
+            if (allowRoute)
+            {
+                delay = DelayUntilBorrowing(failed, goneSince, delay);
+            }
+
+            delay = DelayWithinRunDeadline(failed.Attempt.Plan, delay);
             AnnounceInfrastructureWait(failed, failure, delay, waitNumber);
             NodeHealthSnapshot? early = await WaitUnlessItAnswersAsync(delay, failed.FailedModel, cancellationToken);
             if (DeadlinePassed(failed.Attempt.Plan) || _services.Health is null || failed.FailedModel is null)
@@ -82,7 +95,7 @@ internal sealed partial class MachineAssignment
             if (probe.Ready)
             {
                 RecordInferenceProbePassed(failed, early, delay);
-                return (failed.FailedModel, waits);
+                return (failed.FailedModel, waits, false);
             }
 
             if (allowRoute && !DeadlinePassed(failed.Attempt.Plan))
@@ -90,12 +103,12 @@ internal sealed partial class MachineAssignment
                 string? route = await RouteFailedModelAsync(failed, cancellationToken);
                 if (route is not null)
                 {
-                    return (route, waits);
+                    return (route, waits, false);
                 }
             }
         }
 
-        return (null, waits);
+        return (null, waits, false);
     }
 
     private bool DeadlinePassed(PlanRecord plan) =>

@@ -43,7 +43,8 @@ internal static class FleetTiers
 /// <param name="ContextLength">
 /// How many tokens of conversation the model may see (Ollama's num_ctx). Missing means the fleet's default (32768, or
 /// FLEET_CONTEXT_LENGTH), capped at what the model supports. Ollama's own default, 4096, is smaller than the fleet's
-/// instructions and tool list together, so without this Ollama silently cuts off the start of every request.
+/// instructions and tool list together, so without this Ollama silently cuts off the start of every request. An OpenAI-style
+/// server sizes its own context: there the value, when set, is what long conversations are shortened to.
 /// </param>
 /// <param name="VisionMode">
 /// Vision machines only: "ondemand" (the default when absent), "off" or "always". See NodeVisionMode.

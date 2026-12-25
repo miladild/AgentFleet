@@ -37,6 +37,7 @@ internal sealed partial class StepRunner
             if (model.Machine is not null)
             {
                 _chat.Workspace = model.Machine;
+                _routing.NoWorkerSince = null;
             }
 
             return model;

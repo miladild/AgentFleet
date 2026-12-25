@@ -15,6 +15,9 @@ internal sealed partial class StepRunner
 
         public int Waits { get; set; } = waits;
 
+        // Since when no worker of the step's tier has been ready; null once a worker was chosen.
+        public DateTimeOffset? NoWorkerSince { get; set; }
+
         // Machines that failed since the step last waited or got an answer. A failed call may move to another machine at
         // once, but never to one that failed a moment ago: with the worker and the hub both down that would bounce between
         // them as fast as the refusals come back, instead of waiting.

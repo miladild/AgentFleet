@@ -33,6 +33,7 @@ public sealed class PlanLimitsTests : IDisposable
         Assert.Equal(new PlanLimit(25, PlanLimitSource.Default), limits.ToolCallsPerRound);
         Assert.Equal(new PlanLimit(3, PlanLimitSource.Default), limits.RoundsPerStage);
         Assert.Equal(new PlanLimit(3, PlanLimitSource.Default), limits.AttemptsPerStep);
+        Assert.Equal(new PlanLimit(10, PlanLimitSource.Default), limits.ModelWaitMinutes);
         Assert.Equal(TimeSpan.FromHours(8), limits.RunDuration);
     }
 
@@ -80,7 +81,7 @@ public sealed class PlanLimitsTests : IDisposable
         PlanLimits limits = PlanLimits.Resolve(new FleetLimitsConfig(StepMinutes: 90), FleetSettings.Defaults);
 
         Assert.Equal(
-            "attemptMinutes=30 (default), stepMinutes=90 (fleet), runHours=8 (default), toolCallsPerRound=25 (default), roundsPerStage=3 (default), attemptsPerStep=3 (default)",
+            "attemptMinutes=30 (default), stepMinutes=90 (fleet), runHours=8 (default), toolCallsPerRound=25 (default), roundsPerStage=3 (default), attemptsPerStep=3 (default), modelWaitMinutes=10 (default)",
             limits.Describe());
     }
 
@@ -94,6 +95,7 @@ public sealed class PlanLimitsTests : IDisposable
     [InlineData("""{ "roundsPerStage": 0 }""", "limits.roundsPerStage is 0: use 1 to 10 rounds")]
     [InlineData("""{ "attemptsPerStep": 0 }""", "limits.attemptsPerStep is 0: use 1 to 10 attempts")]
     [InlineData("""{ "attemptsPerStep": 11 }""", "limits.attemptsPerStep is 11: use 1 to 10 attempts")]
+    [InlineData("""{ "modelWaitMinutes": 0 }""", "limits.modelWaitMinutes is 0: use 1 to 1440 minutes")]
     public void A_limit_out_of_range_is_refused_with_its_range(string limitsJson, string expected)
     {
         FleetConfigStore store = Open();
@@ -174,7 +176,7 @@ public sealed class PlanLimitsTests : IDisposable
 
         Assert.Equal(50, root.GetProperty("limits").GetProperty("attemptMinutes").GetInt32());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("limits").GetProperty("stepMinutes").ValueKind);
-        Assert.Equal(6, root.GetProperty("limits").EnumerateObject().Count());
+        Assert.Equal(7, root.GetProperty("limits").EnumerateObject().Count());
         Assert.Equal("fleet", root.GetProperty("inEffect").GetProperty("attemptMinutes").GetProperty("source").GetString());
         Assert.Equal(100, root.GetProperty("inEffect").GetProperty("stepMinutes").GetProperty("value").GetInt32());
         Assert.Equal("environment", root.GetProperty("inEffect").GetProperty("stepMinutes").GetProperty("source").GetString());

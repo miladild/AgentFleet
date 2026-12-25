@@ -45,6 +45,9 @@ internal sealed class RunLimits
     /// <summary>The attempts a step gets before it is stopped (before any extra retry for a step that is getting closer).</summary>
     public int AttemptsPerStep => Current.AttemptsPerStep.Value;
 
+    /// <summary>How long a step waits for its own model before it borrows another machine's.</summary>
+    public TimeSpan ModelWait => TimeSpan.FromMinutes(Current.ModelWaitMinutes.Value);
+
     /// <summary>The run time an approved plan gets.</summary>
     public TimeSpan RunDuration => Current.RunDuration;
 

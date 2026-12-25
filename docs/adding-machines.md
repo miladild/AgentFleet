@@ -335,7 +335,8 @@ In a plan the mode decides how much the hub's model helps:
 | | Conservative | Aggressive |
 |---|---|---|
 | Writes a step that the workers could not finish | One last try, after the workers have used up all their tries | From the second rung of the [repair ladder](plan-runs-reference.md#the-repair-ladder) |
-| Takes over when a worker's model fails | No | Yes |
+| Takes over when a worker's model fails | As the one last try, once the model has been gone for ten minutes ([`modelWaitMinutes`](configuration.md#limits)) | Yes, at once |
+| Writes steps of the `heavy` tier | When [`plan.heavyStepsOnHub`](configuration.md#plan) is on (off by default) | Yes |
 | Reviews steps, writes tests, repairs broken checks | No | Yes |
 
 The last try is described in [The hub's last try](plan-runs-reference.md#the-hubs-last-try). A plan or step whose recovery is **worker only** never uses the hub, in either mode.

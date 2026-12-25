@@ -32,7 +32,7 @@ export type FleetConfigNode = {
 };
 
 /** The names of the fleet-wide plan-run limits, as the limits block of the configuration spells them. */
-export type PlanLimitName = "attemptMinutes" | "stepMinutes" | "runHours" | "toolCallsPerRound" | "roundsPerStage" | "attemptsPerStep";
+export type PlanLimitName = "attemptMinutes" | "stepMinutes" | "runHours" | "toolCallsPerRound" | "roundsPerStage" | "attemptsPerStep" | "modelWaitMinutes";
 
 /**
  * The fleet-wide plan-run limits as saved: each one in its unit (minutes, hours or a count). Null or absent means the
@@ -62,9 +62,10 @@ export type PlanLimitRange = {
 
 /**
  * Plan settings as saved. testWriterNode says who writes the tests step of a tests-first plan: "auto", "step" or the name of a
- * configured non-vision node. Null or absent means the built-in default (testWriter.default).
+ * configured non-vision node. Null or absent means the built-in default (testWriter.default). heavyStepsOnHub lets the hub's model
+ * write heavy steps in Conservative mode; absent means off.
  */
-export type FleetPlanConfig = { testWriterNode?: string | null };
+export type FleetPlanConfig = { testWriterNode?: string | null; heavyStepsOnHub?: boolean };
 
 /** Where the test writer in effect comes from: plan.testWriterNode, or the built-in default when it is not set. */
 export type TestWriterSource = "setting" | "default";

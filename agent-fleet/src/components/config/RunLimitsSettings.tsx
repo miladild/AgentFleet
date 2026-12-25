@@ -1,16 +1,18 @@
 import type { FleetConfigData } from "@/wire/config";
+import { HeavyStepsSetting } from "./HeavyStepsSetting";
 import { LimitNumberField } from "./LimitNumberField";
 import { fallbackPlaceholder, inEffectText, limitError, rangeHint, RUN_LIMIT_FIELDS, withLimit } from "./runLimitsModel";
 import { TestWriterSetting } from "./TestWriterSetting";
 
 /**
- * Run limits tab: the fleet-wide time and count limits of a plan run (empty means the environment value or the default), and who
- * writes the tests of a tests-first plan.
+ * Run limits tab: the fleet-wide time and count limits of a plan run (empty means the environment value or the default), whether
+ * the hub writes heavy steps, and who writes the tests of a tests-first plan.
  */
 export function RunLimitsSettings({ draft, setDraft }: { draft: FleetConfigData; setDraft: (next: FleetConfigData) => void }) {
   return (
     <div className="space-y-6">
       <FleetLimits draft={draft} setDraft={setDraft} />
+      <HeavyStepsSetting draft={draft} setDraft={setDraft} />
       <TestWriterSetting draft={draft} setDraft={setDraft} />
     </div>
   );

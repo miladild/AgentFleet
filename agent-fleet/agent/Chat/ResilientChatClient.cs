@@ -171,7 +171,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
     // ten minutes. One that refused or broke rests for one, which is enough to skip it for the rest of this tool round.
     private void CoolDown(Exception exception)
     {
-        bool timedOut = exception is OperationCanceledException;
+        bool timedOut = TimedOut(exception);
         _healthMonitor.CoolDown(_node.Name, timedOut ? "slow" : "request_failed", timedOut ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(1));
     }
 
@@ -196,10 +196,14 @@ internal sealed class ResilientChatClient : FailoverChatClient
         _fallback is not null &&
         WorkerWorkspaceContext.Current is null &&
         failedClient is Attempt { IsMachine: true } &&
-        // Unreachable, timed out, or Ollama itself failed (it crashed loading the model, ran out of memory): another
-        // machine can answer. A model that does not support tools would fail anywhere the same way, so it is not retried.
-        (exception is HttpRequestException || exception is OperationCanceledException ||
-         (exception is OllamaSharp.Models.Exceptions.OllamaException && exception is not OllamaSharp.Models.Exceptions.ModelDoesNotSupportToolsException));
+        // Unreachable, timed out, busy, or the server itself failed (it crashed loading the model, ran out of memory): another
+        // machine can answer. The plan runner waits for a machine by the same rule. A model that does not support tools, or a
+        // request the server calls wrong, would fail anywhere the same way, so it is not retried.
+        (TimedOut(exception) || FailureExceptions.IsInfrastructure(exception));
+
+    // The OpenAI client tries a request again by itself and then throws the failures of all its tries as one.
+    private static bool TimedOut(Exception exception) =>
+        exception is OperationCanceledException or AggregateException { InnerException: OperationCanceledException };
 
     /// <summary>Disposes the machine's client as well as the base client.</summary>
     protected override void Dispose(bool disposing)

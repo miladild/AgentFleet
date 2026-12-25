@@ -8,6 +8,9 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class FleetRoutingChatClient
 {
+    // The new question and the two exchanges before it: enough to place a short follow-up such as "and the other one?".
+    private const int TriageMessageCount = 5;
+
     private void RecordRoute(FleetRouteTarget target, PlanGateResult gate, string? runnerTier, string routeReason) =>
         _journal?.RecordRoute(
             target.Node.Name,
@@ -87,7 +90,7 @@ internal sealed partial class FleetRoutingChatClient
             return await SelectPlanTargetAsync(gate, cancellationToken);
         }
 
-        if (messages.Any(message => message.Role == ChatRole.Tool))
+        if (IsToolRoundInProgress(messages))
         {
             return ContinueToolRound();
         }
@@ -111,7 +114,11 @@ internal sealed partial class FleetRoutingChatClient
         return await RouteByTriageAsync(messages, candidates, cancellationToken);
     }
 
-    // Once a tool result is already in the history, this call is a continuation of an in-progress tool round (the auto
+    // A tool result after the last user message. One from an earlier question says nothing about where the new one belongs.
+    private static bool IsToolRoundInProgress(IReadOnlyList<ChatMessage> messages) =>
+        messages.LastOrDefault(message => message.Role == ChatRole.User || message.Role == ChatRole.Tool)?.Role == ChatRole.Tool;
+
+    // Once the latest question has a tool result, this call is a continuation of an in-progress tool round (the auto
     // function-invocation loop re-invokes this same IChatClient with the grown message list to get the final answer), not a
     // fresh user request. Re-running the triage classifier on that history breaks it: the classifier's prompt only expects a
     // plain question and has no instructions for tool-call/tool-result messages, and re-classifying here also can't recover
@@ -187,7 +194,7 @@ internal sealed partial class FleetRoutingChatClient
     {
         try
         {
-            ChatResponse response = await classifier.GetResponseAsync(messages, TriageOptions(mode, candidates), cancellationToken);
+            ChatResponse response = await classifier.GetResponseAsync(TriageMessages(messages), TriageOptions(mode, candidates), cancellationToken);
             return ParseRoute(
                 response.Text,
                 candidates.Select(candidate => candidate.Node.Name).ToHashSet(StringComparer.Ordinal),
@@ -200,6 +207,14 @@ internal sealed partial class FleetRoutingChatClient
             return null;
         }
     }
+
+    // What the classifier reads: the last words of the conversation, which end with the new question. Its prompt says nothing about
+    // tool calls and results, so those of earlier questions are left out.
+    private static List<ChatMessage> TriageMessages(IReadOnlyList<ChatMessage> messages) =>
+        [.. messages
+            .Where(message => (message.Role == ChatRole.User || message.Role == ChatRole.Assistant) && !string.IsNullOrWhiteSpace(message.Text))
+            .TakeLast(TriageMessageCount)
+            .Select(message => new ChatMessage(message.Role, message.Text))];
 
     // The classifier's request: its instructions for these candidates, a short answer at no temperature, and a schema that
     // allows only the candidates' node names.

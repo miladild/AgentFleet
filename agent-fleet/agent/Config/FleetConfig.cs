@@ -86,7 +86,11 @@ internal sealed record FleetConfig(
 /// Who writes the tests step of a tests-first plan: "auto", "step" or the name of a configured non-vision node (see
 /// TestWriterChoice). Null or missing means <see cref="DefaultTestWriter"/>.
 /// </param>
-internal sealed record FleetPlanConfig(string? TestWriterNode = null)
+/// <param name="HeavyStepsOnHub">
+/// Whether the hub's model writes the heavy steps in Conservative mode, while their files and checks stay on a worker. Off by
+/// default: then the model of the worker that holds the files writes them (see PlanRunnerServices.HubWrites).
+/// </param>
+internal sealed record FleetPlanConfig(string? TestWriterNode = null, bool HeavyStepsOnHub = false)
 {
     /// <summary>
     /// The test writer used when plan.testWriterNode is not set. This is the one place to change that default: "auto" (the hub when

@@ -214,6 +214,7 @@ var planRunner = new PlanRunner(
             Notifier = planNotifier,
             CancelFitProbes = reason => fitProbeService.CancelAll(reason),
             TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode,
+            HeavyStepsOnHub = () => fleetConfigStore.Current.Plan?.HeavyStepsOnHub ?? false,
             Limits = CurrentPlanLimits,
             MachineAttemptMinutes = machine => fleetConfigStore.Current.Nodes
                 .FirstOrDefault(node => string.Equals(node.Name, machine, StringComparison.OrdinalIgnoreCase))?.AttemptMinutes

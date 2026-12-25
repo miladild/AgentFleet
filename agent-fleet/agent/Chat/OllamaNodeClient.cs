@@ -11,7 +11,8 @@ namespace AgentFleet;
 /// optional; without a retry policy a Junie Local or Strata node gets its own (see OllamaNodeClient.RetryPolicyFor) and every other node the SDK's.
 /// The card guard keeps an Ollama model off the graphics card a one-model engine is about to use: for such an engine it clears the
 /// Ollama beside it before each chat request; for an Ollama beside a Strata server it has Strata unload first; for a model with ProcessorOnly (on Ollama's own API) it checks after each answer that
-/// the model did stay off the card.
+/// the model did stay off the card. ContextIsSet says that ContextLength comes from the machine's own settings and is not the fleet's
+/// default: a server that sizes its own context then gets long conversations shortened to it.
 /// </summary>
 internal sealed record OllamaNodeConnection(
     Uri OpenAiEndpoint,
@@ -25,7 +26,8 @@ internal sealed record OllamaNodeConnection(
     string? NodeName = null,
     ClientRetryPolicy? RetryPolicy = null,
     GraphicsCardGuard? CardGuard = null,
-    bool ProcessorOnly = false);
+    bool ProcessorOnly = false,
+    bool ContextIsSet = false);
 
 /// <summary>
 /// Builds the chat client for a node. A node whose api is "openai", "magnitude", "junie" or "strata" is reached through the OpenAI-compatible
@@ -34,6 +36,9 @@ internal sealed record OllamaNodeConnection(
 /// </summary>
 internal static class OllamaNodeClient
 {
+    /// <summary>The most tokens one answer of an OpenAI-style server may use: twice an Ollama's, enough to write a file of about 800 lines.</summary>
+    internal const int MostAnswerTokens = 8192;
+
     /// <summary>
     /// The most a machine is asked for when it does not set its own contextLength. Each request asks only for what it
     /// needs (see ContextSizeChatClient); this is the ceiling, for a long plan step reading several files.
@@ -139,13 +144,18 @@ internal static class OllamaNodeClient
                 raw = new EngineCallTimingChatClient(raw);
             }
 
-            // Strata refuses a conversation longer than its context instead of cutting it. Outside the timing, so that a round's log line
-            // describes what was sent.
-            if (NodeApi.IsStrata(connection.Api))
+            // Strata refuses a conversation longer than its context instead of cutting it. The other servers choose their own context, so a
+            // conversation is shortened for them only when the machine's settings name it. Outside the timing, so that a round's log
+            // line describes what was sent.
+            if (NodeApi.IsStrata(connection.Api) || connection.ContextIsSet)
             {
                 raw = new EngineContextFitChatClient(raw, connection.Fitter ?? ClassicContextWindowFitter.Instance, connection.ContextLength,
                     connection.Model, logger);
             }
+
+            // A limit, so that a model stuck repeating itself does not hold the machine until the network timeout. A caller's own is kept.
+            int answerLimit = Math.Min(MostAnswerTokens, connection.ContextLength / 2);
+            raw = raw.AsBuilder().ConfigureOptions(options => options.MaxOutputTokens ??= answerLimit).Build();
         }
         else
         {

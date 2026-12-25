@@ -130,8 +130,24 @@ internal sealed partial class StepRunner
                 }
 
                 _runner.GiveBackAttempt(_plan.Id, _step.Id, start.Attempt, Conversation);
+                TimeSpan delay = Clock.TransientDelay(_routing.Waits);
+                if (model.Machine is null)
+                {
+                    // No worker was ready, which says that its model does not answer. Its files can still go there with a borrowed model.
+                    DateTimeOffset since = _routing.NoWorkerSince ??= Clock.UtcNow();
+                    string worker = MachineAssignment.WorkspaceOrder(Services.Fleet!.Nodes, start.Tier).First().Node.Name;
+                    var gone = new FailedAttempt(new StepAttempt(_plan, _step, start.Attempt, start.Tier), worker, worker);
+                    if (await Machines.BorrowModelAsync(gone, since, _cancellationToken) is { } lender)
+                    {
+                        (_routing.ModelOverride, _routing.WorkspaceOverride) = (lender, worker);
+                        _hubWrites &= lender == _hub;
+                        return true;
+                    }
+
+                    delay = Machines.DelayUntilBorrowing(gone, since, delay);
+                }
+
                 int waitNumber = ++_routing.Waits;
-                TimeSpan delay = Clock.TransientDelay(waitNumber - 1);
                 delay = Machines.DelayWithinRunDeadline(_plan, delay);
                 StepEventScope waitAt = StepEventScope.For(new StepAttempt(_plan, _step, start.Attempt, start.Tier), null, model.Machine, _ladder.Rung, start.Round);
                 Store.AddEvent(waitAt.PlanId, waitAt.Event(RunEventKind.Waiting,
@@ -172,9 +188,15 @@ internal sealed partial class StepRunner
             }
 
             _routing.FailedModels.Clear();
-            (_routing.ModelOverride, _routing.Waits) = await Machines.WaitForInfrastructureRecoveryAsync(
+            (_routing.ModelOverride, _routing.Waits, bool borrowed) = await Machines.WaitForInfrastructureRecoveryAsync(
                 new FailedAttempt(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, model.Machine), model.Failure, _routing.Waits, _cancellationToken,
                 allowRoute: !MachineAssignment.IsWorkerTransportFailure(model.FailureException));
+            if (borrowed)
+            {
+                // The worker is not ready without its model, so it would not be chosen again for the files it holds.
+                _routing.WorkspaceOverride ??= model.Machine;
+            }
+
             return true;
         }
 
@@ -182,10 +204,21 @@ internal sealed partial class StepRunner
         private async Task<bool> TryRouteAroundFailedModelAsync(RoundStart start, ModelAttemptResult model)
         {
             _routing.FailedModels.Add(model.ModelNode ?? string.Empty);
-            string? route = MachineAssignment.IsWorkerTransportFailure(model.FailureException)
-                ? null
-                : await Machines.RouteFailedModelAsync(new FailedAttempt(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, model.Machine),
-                    _cancellationToken, recentlyFailed: _routing.FailedModels);
+            if (MachineAssignment.IsWorkerTransportFailure(model.FailureException))
+            {
+                return false;
+            }
+
+            var failed = new FailedAttempt(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, model.Machine);
+            if (_hubWrites)
+            {
+                _hubWrites = false;
+                _routing.ModelOverride = null;
+                Machines.RecordHeavyStepBackOnWorker(failed, model.Failure);
+                return true;
+            }
+
+            string? route = await Machines.RouteFailedModelAsync(failed, _cancellationToken, recentlyFailed: _routing.FailedModels);
             if (route is null)
             {
                 return false;

@@ -81,7 +81,7 @@ To change them in the file, add a `limits` block. Leave out a field to go back t
 "limits": { "attemptMinutes": 45, "stepMinutes": 240, "runHours": 8 }
 ```
 
-A run that is going on keeps the limits it started with. The next run uses the new ones. See [`limits`](#limits) for all six limits.
+A run that is going on keeps the limits it started with. The next run uses the new ones. See [`limits`](#limits) for all seven limits.
 
 ## Choose who writes tests
 
@@ -149,12 +149,14 @@ The sections keep their names so that links from other pages still work.
 | `limits.toolCallsPerRound` | 25 | Tool-call iterations in one round, 5 to 200 | `"toolCallsPerRound": 40` |
 | `limits.roundsPerStage` | 3 | Rounds per rung of the repair ladder, 1 to 10 | `"roundsPerStage": 4` |
 | `limits.attemptsPerStep` | 3 | Attempts a step gets, 1 to 10 | `"attemptsPerStep": 4` |
+| `limits.modelWaitMinutes` | 10 | Wait for a step's own model before it borrows another one, 1 to 1440 | `"modelWaitMinutes": 20` |
 | node `attemptMinutes` | the fleet limit | Longest attempt on one machine, 5 to 240 | `"attemptMinutes": 90` |
 | node `contextLength` | 32768 | Most tokens the model may see | `"contextLength": 24576` |
 | node `tier` | `standard` | `heavy`, `standard` or `light` | `"tier": "heavy"` |
 | node `visionMode` | `ondemand` | `off`, `ondemand` or `always` | `"visionMode": "off"` |
 | node `thinking` | `off` | `off` or `model` | `"thinking": "model"` |
 | `plan.testWriterNode` | `auto` | Who writes tests steps | `"testWriterNode": "step"` |
+| `plan.heavyStepsOnHub` | `false` | Whether the hub's model writes heavy steps in Conservative mode | `"heavyStepsOnHub": true` |
 | `chatApprovals.mode` | `risky` | `off`, `risky` or `all` | `"mode": "all"` |
 | `chatApprovals.timeoutSeconds` | 240 | Wait for an answer, 30 to 280 | `"timeoutSeconds": 120` |
 | `history.deleteAfterDays` | 0 (keep all) | Delete idle chats after this many days, 1 to 3650 | `"deleteAfterDays": 90` |
@@ -200,7 +202,7 @@ The file is JSON. This is its shape:
   "mcpServers": { ... },
   "sandbox": { ... },
   "history": { "deleteAfterDays": 90 },
-  "plan": { "testWriterNode": "auto" },
+  "plan": { "testWriterNode": "auto", "heavyStepsOnHub": false },
   "limits": { ... },
   "chatApprovals": { "mode": "risky", "enabled": true, "timeoutSeconds": 240 },
   "weeklyProbe": { "enabled": false, "dayOfWeek": "sunday", "startHour": 2, "hours": 4 },
@@ -262,7 +264,7 @@ At least one text node (not vision) is required.
 
 | Field | Default | Meaning | Example |
 |---|---|---|---|
-| `contextLength` | 32768, or `FLEET_CONTEXT_LENGTH` | The most tokens of conversation the model may be asked to see (Ollama's `num_ctx`). A chat request asks for what it needs, up to this size. A plan step asks for this full size from its first call. Lower it for a machine whose model spills out of graphics memory. For a `strata` machine it does not change the server: enter the size the server was started with, so that plan prompts are sized for it (16384 or less gives shorter ones). See [planning.md](plan-runs-reference.md#how-much-a-model-sees). | `24576` |
+| `contextLength` | 32768, or `FLEET_CONTEXT_LENGTH` | The most tokens of conversation the model may be asked to see (Ollama's `num_ctx`). A chat request asks for what it needs, up to this size. A plan step asks for this full size from its first call. Lower it for a machine whose model spills out of graphics memory. For a machine that is not an Ollama it does not change the server: enter the size the server uses, so that long conversations are shortened to it and plan prompts are sized for it (16384 or less gives shorter ones). Without a value, only a `strata` machine gets long conversations shortened, to the default. See [planning.md](plan-runs-reference.md#how-much-a-model-sees). | `24576` |
 | `thinking` | `off` | `off` tells a model that thinks before it answers not to. `model` leaves it to the model. | `"model"` |
 | `caveman` | `off` | `off`, `lite`, `full` or `ultra`. Asks the model to answer more briefly and keep useful detail and safety conditions. | `"lite"` |
 | `ponytail` | `off` | `off`, `lite`, `full` or `ultra`. Asks the model to make small, correct coding changes and avoid speculative work. | `"lite"` |
@@ -468,7 +470,7 @@ The fleet reads Junie Local's own settings only for its key and its gateway port
 
 - **Answer one request at a time.** If Junie Local lets you set how many requests it answers at once (parallel slots), keep it at one: the fleet's waits and timings are worked out for a machine that answers one request at a time. A request that arrives while another runs waits in the engine's queue, and the machines list says how many wait.
 - **Keep its prefix cache on.** The calls of one step start with the same prompt, and an engine that keeps what it has already read does not read it again on the next call. The `model timings` line of a round says how many of its prompt tokens came from the engine's cache (see [Reading a plan run](reading-a-plan-run.md)). If a long run of calls never reports any, the cache may be off, or the start of the prompt keeps changing, which the `prefix:` part of the same line shows.
-- **Choose a context limit the graphics card holds.** The fleet does not cap the size of a request to this engine, so the limit set in Junie Local is the only one. Pick a size the card holds with the model loaded, and watch the graphics memory free in the machines list while a plan runs.
+- **Choose a context limit the graphics card holds.** The fleet cannot change the limit set in Junie Local. Pick a size the card holds with the model loaded, enter the same figure as the machine's `contextLength` so that the fleet shortens a longer conversation before it sends it (without one it is sent as it is), and watch the graphics memory free in the machines list while a plan runs.
 - **Allow long requests.** A step can wait for the model to load and then for a long answer. Where Junie Local has its own limits on how long a request and a session may last, set them to at least 900 seconds for a request and at least 1800 seconds for a session. The fleet itself waits up to 900 seconds for an answer (`FLEET_NETWORK_TIMEOUT_SECONDS`), and a shorter limit in Junie Local would cut off a request the fleet still waits for. Leave the time after which it unloads an idle model at its default.
 - **Keep the routing model small.** The routing question goes to the Ollama beside Junie Local (see `api` above). Junie Local needs the graphics card to itself, so the fleet asks that Ollama to run the routing model on the processor alone (see [One engine on the graphics card](#one-engine-on-the-graphics-card)). A small model keeps that answer quick; a large one makes every chat message wait for the processor.
 - **Start the gateway before you run plans.** A step that finds its machine down waits and asks the machine again, until the run's deadline. Press **Start Junie Local** (see above), or start it yourself, and check that the machines list shows the machine as ready before you approve the plan, so that no step has to wait for it.
@@ -592,11 +594,12 @@ This sets how long the durable record keeps chats. See [context.md](context.md#k
 
 #### `plan`
 
-This is optional routing for tests steps when tests-first planning is on. Turn tests-first on with `FLEET_PLAN_TEST_FIRST=on`. See [planning.md](tests-first.md).
+This is optional routing for the steps of a plan. `testWriterNode` only matters when tests-first planning is on. Turn tests-first on with `FLEET_PLAN_TEST_FIRST=on`. See [planning.md](tests-first.md).
 
 | Field | Default | Meaning | Example |
 |---|---|---|---|
 | `testWriterNode` | `auto` | Who writes tests steps. See the table below. | `"step"` |
+| `heavyStepsOnHub` | `false` | Whether the hub's model writes heavy steps in Conservative mode. See below. | `true` |
 
 | Value | Who writes the tests |
 |---|---|
@@ -612,6 +615,16 @@ More about `testWriterNode`:
 
 You should see: the run log names the writer, and whether it came from the setting or the default. Look at the `harness-options` line and at each tests step's `attempt-started` line.
 
+More about `heavyStepsOnHub`:
+
+- It matters in Conservative [Hub mode](adding-machines.md#hub-mode) only. In Aggressive mode the hub already takes unpinned steps from the first attempt.
+- When it is on, the hub's model writes a step of the `heavy` tier from the first round to the last. The step's files and its check stay on a worker.
+- A step pinned to a machine, a tests step, and a step whose recovery is worker only stay with the worker.
+- When the hub is not ready, its graphics card is in use, or its model call fails, the step goes on with its worker's model.
+- A change applies to the next step that starts. You can make it on the **Run limits** tab, under "Heavy steps".
+
+You should see: a `machine-selected` line in the run log that says the hub writes the step, or why it does not.
+
 #### `limits`
 
 This block is optional. It holds the fleet-wide limits of a plan run. Every field is optional. The **Run limits** tab of the Config panel edits them. Each machine's card on the **Machines** tab has its own attempt time.
@@ -623,7 +636,8 @@ This block is optional. It holds the fleet-wide limits of a plan run. Every fiel
   "runHours": 8,
   "toolCallsPerRound": 25,
   "roundsPerStage": 3,
-  "attemptsPerStep": 3
+  "attemptsPerStep": 3,
+  "modelWaitMinutes": 10
 }
 ```
 
@@ -635,6 +649,7 @@ This block is optional. It holds the fleet-wide limits of a plan run. Every fiel
 | `toolCallsPerRound` | 5 to 200 | 25 | `FLEET_PLAN_STEP_TOOL_ROUNDS` | How many tool-call iterations the model may make in one round before its turn ends and the step's check decides. |
 | `roundsPerStage` | 1 to 10 | 3 | `FLEET_PLAN_ROUNDS_PER_RUNG` | How many rounds a step gets on each rung of the repair ladder before it climbs to the next. |
 | `attemptsPerStep` | 1 to 10 | 3 | none | How many attempts a step gets before it is stopped. The plan's automatic retries come on top of this. So do the up to two extra attempts that a step earns when its failing-check count keeps dropping. |
+| `modelWaitMinutes` | 1 to 1440 | 10 | none | How long a step waits for its own model when that is gone, before it borrows another machine's model. See [A machine goes down or slows down](plan-runs-reference.md#a-machine-goes-down-or-slows-down). |
 
 Which value applies:
 

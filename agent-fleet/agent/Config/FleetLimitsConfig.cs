@@ -11,13 +11,15 @@ namespace AgentFleet;
 /// <param name="ToolCallsPerRound">How many rounds of tool calls one model attempt may make before its turn ends.</param>
 /// <param name="RoundsPerStage">How many rounds a step gets on each stage of the repair ladder before it climbs to the next.</param>
 /// <param name="AttemptsPerStep">How many attempts (conversations) a step gets before it is stopped, before any extra retries for a step that is getting closer.</param>
+/// <param name="ModelWaitMinutes">How long a step waits for its own model to come back before it borrows another machine's model, in minutes.</param>
 internal sealed record FleetLimitsConfig(
     int? AttemptMinutes = null,
     int? StepMinutes = null,
     int? RunHours = null,
     int? ToolCallsPerRound = null,
     int? RoundsPerStage = null,
-    int? AttemptsPerStep = null)
+    int? AttemptsPerStep = null,
+    int? ModelWaitMinutes = null)
 {
     /// <summary>The first value that lies outside its range, as a message for the user; null when every value is in range or missing.</summary>
     public string? Problem() =>
@@ -49,6 +51,7 @@ internal sealed record PlanLimitRange(string Name, int Min, int Max, int Default
         PlanLimitRanges.ToolCallsPerRoundName => config.ToolCallsPerRound,
         PlanLimitRanges.RoundsPerStageName => config.RoundsPerStage,
         PlanLimitRanges.AttemptsPerStepName => config.AttemptsPerStep,
+        PlanLimitRanges.ModelWaitMinutesName => config.ModelWaitMinutes,
         _ => null
     };
 }
@@ -74,6 +77,9 @@ internal static class PlanLimitRanges
     /// <summary>The JSON name of the attempts per step.</summary>
     public const string AttemptsPerStepName = "attemptsPerStep";
 
+    /// <summary>The JSON name of the wait for a model that is gone.</summary>
+    public const string ModelWaitMinutesName = "modelWaitMinutes";
+
     /// <summary>The longest one model attempt may run, in minutes: 5 to 240, default 30 (FLEET_PLAN_ATTEMPT_MINUTES).</summary>
     public static readonly PlanLimitRange AttemptMinutes = new(AttemptMinutesName, 5, 240, 30, "minutes", "FLEET_PLAN_ATTEMPT_MINUTES");
 
@@ -92,6 +98,9 @@ internal static class PlanLimitRanges
     /// <summary>The attempts a step gets: 1 to 10, default 3. No environment variable.</summary>
     public static readonly PlanLimitRange AttemptsPerStep = new(AttemptsPerStepName, 1, 10, 3, "attempts", null);
 
+    /// <summary>The wait for a step's own model before another one is borrowed, in minutes: 1 to 1440, default 10. No environment variable.</summary>
+    public static readonly PlanLimitRange ModelWaitMinutes = new(ModelWaitMinutesName, 1, 1440, 10, "minutes", null);
+
     /// <summary>Every limit, in the order they are listed in the config and the logs.</summary>
-    public static readonly IReadOnlyList<PlanLimitRange> All = [AttemptMinutes, StepMinutes, RunHours, ToolCallsPerRound, RoundsPerStage, AttemptsPerStep];
+    public static readonly IReadOnlyList<PlanLimitRange> All = [AttemptMinutes, StepMinutes, RunHours, ToolCallsPerRound, RoundsPerStage, AttemptsPerStep, ModelWaitMinutes];
 }

@@ -54,8 +54,7 @@ internal sealed partial class MachineAssignment
     private FleetNodeDefinition[] RetryCandidates(RetryRequest request, PlanRunEvent[] history, IEnumerable<FleetNodeDefinition> nodes, string? previous)
     {
         var tried = history.Select(runEvent => RoutedNode(runEvent, request.ModelRoute)!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        FleetNodeDefinition[] textNodes = [.. nodes.Where(node => !node.Vision &&
-            !string.Equals(node.Name, "hub", StringComparison.OrdinalIgnoreCase) &&
+        FleetNodeDefinition[] textNodes = [.. nodes.Where(node => !node.Vision && !node.Fallback &&
             (_services.Workers is null || request.ModelRoute || node.Workspace is not null) &&
             (_services.Workers is null || string.Equals(node.Tier, request.Tier, StringComparison.OrdinalIgnoreCase)))];
         FleetNodeDefinition[] untried = OrderRetryCandidates(textNodes.Where(node => !tried.Contains(node.Name)), request.Tier);

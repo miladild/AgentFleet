@@ -204,6 +204,12 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
         return this;
     }
 
+    public PlanRunnerBuilder WithHeavyStepsOnHub(bool on = true)
+    {
+        _services = _services with { HeavyStepsOnHub = () => on };
+        return this;
+    }
+
     // Ends every attempt whose step this function gives a reason for before any model is called, as a route that reaches no model
     // would. With marked false the router leaves the result unmarked, as a result that only waits for a machine is.
     public PlanRunnerBuilder WithEndBeforeModelCall(Func<PlanStep, string?>? reason, bool marked = true)

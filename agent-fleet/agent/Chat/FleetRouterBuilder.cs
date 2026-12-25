@@ -71,7 +71,8 @@ internal sealed class FleetRouterBuilder(
                 node.Thinking,
                 Fitter: nodeClients.ContextFitter,
                 NodeName: node.Name,
-                CardGuard: nodeClients.CardGuard),
+                CardGuard: nodeClients.CardGuard,
+                ContextIsSet: node.ContextLength is not null),
             nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")), nodeClients.LoggerFactory);
 
     private FleetNodeContext ContextOf(FleetNodeDefinition node) =>

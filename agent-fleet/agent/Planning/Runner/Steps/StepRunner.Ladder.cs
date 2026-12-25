@@ -91,7 +91,7 @@ internal sealed partial class StepRunner
                 {
                     target = _hub;
                 }
-                else if (onHub)
+                else if (onHub && !_hubWrites)
                 {
                     target = null;
                 }
@@ -99,7 +99,7 @@ internal sealed partial class StepRunner
 
             string where = target ?? currentModel ?? "the machine routing picks";
             string detail = $"Climbing from rung {_ladder.Rung} ({RepairRungs.Name(_ladder.Rung)}) to rung {decision.ToRung} ({RepairRungs.Name(decision.ToRung)}) on {where}: {decision.Why}.";
-            if (_hub is not null && Services.HubModeDeclineReason(_plan, _step) is { } modeReason)
+            if (_hub is not null && !_hubWrites && Services.HubModeDeclineReason(_plan, _step) is { } modeReason)
                 detail += $" {modeReason}";
             Logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", _plan.Id, _step.Id, detail);
             Store.AddEvent(_plan.Id,

@@ -8,7 +8,7 @@ namespace AgentFleet.Tests;
 /// <summary>
 /// Tests for the agent pipeline composition in FleetHarness.
 /// </summary>
-public sealed class FleetHarnessTests : ContextTestBase
+public sealed partial class FleetHarnessTests : ContextTestBase
 {
     private sealed class RecordingChatClient : ChatClientStub
     {
@@ -58,7 +58,7 @@ public sealed class FleetHarnessTests : ContextTestBase
     }
 
     [Fact]
-    public void The_chain_from_outermost_to_innermost_is_worker_platform_dynamic_tools_function_invocation_then_the_model()
+    public void The_chain_from_outermost_to_innermost_is_ended_turn_dynamic_tools_function_invocation_then_the_model()
     {
         var fake = new RecordingChatClient();
         var registry = CreateRegistry();
@@ -79,18 +79,18 @@ public sealed class FleetHarnessTests : ContextTestBase
             }
         }
 
-        // The actual order from the built client is: DynamicToolsChatClient -> FunctionInvokingChatClient -> fleetClient
+        // The actual order from the built client is: EndedTurnChatClient -> DynamicToolsChatClient -> FunctionInvokingChatClient -> fleetClient
         // (The ChatClientBuilder applies .Use() in reverse order: last added is innermost)
-        Assert.Equal(["DynamicToolsChatClient", "FunctionInvokingChatClient", "RecordingChatClient"], types);
+        Assert.Equal(["EndedTurnChatClient", "DynamicToolsChatClient", "FunctionInvokingChatClient", "RecordingChatClient"], types);
     }
 
     [Fact]
-    public void The_recovery_note_layer_is_the_outermost_layer_only_when_the_setting_is_on()
+    public void The_recovery_note_layer_is_added_only_when_the_setting_is_on()
     {
         var fake = new RecordingChatClient();
         IChatClient client = FleetHarness.BuildAgentClient(fake, new FleetAgentServices(CreateRegistry(), Journal, PlanMode(false), NewInvoker()), NullLoggerFactory.Instance, recoveryNoteEnabled: true);
 
-        Assert.Equal(["ChatRecoveryNoteClient", "DynamicToolsChatClient", "FunctionInvokingChatClient", "RecordingChatClient"], ChainTypes(client));
+        Assert.Equal(["EndedTurnChatClient", "ChatRecoveryNoteClient", "DynamicToolsChatClient", "FunctionInvokingChatClient", "RecordingChatClient"], ChainTypes(client));
     }
 
     [Fact]

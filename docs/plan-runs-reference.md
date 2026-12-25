@@ -67,8 +67,8 @@ Each step has two routes. One is the model that answers. The other is the worker
 - A hub model rescue changes only the model route. The workspace machine and the requested task tier stay fixed.
 - For unpinned steps in Aggressive mode, the hub may be the model from the first attempt. All project tools still use a worker.
 - If a step's tier has no worker with a workspace, its project tools run on the nearest tier that has a ready worker with a workspace. The hub never has a workspace. The next tier up is tried first, then the next tier down.
-- When this happens, the run log's `machine-selected` entry says so. The requested task tier stays as written. The model for the step's own tier still does the work. Only its files and checks run on the borrowed worker.
-- A tier whose workers exist but are not ready is not moved. The step waits for its own tier.
+- When this happens, the run log's `machine-selected` entry says so. The requested task tier stays as written. Its files and checks run on the borrowed worker, and so does its model. A hub that is the only `heavy` machine writes such a step in Aggressive mode, or in Conservative mode when [`plan.heavyStepsOnHub`](configuration.md#plan) is on.
+- A tier whose workers exist but are not ready is not moved. The step waits for its own tier. After ten minutes (`modelWaitMinutes`) it may borrow another machine's model, and its files still go to its own worker.
 
 What the model sees:
 
@@ -110,6 +110,7 @@ How to prepare workers:
 | A check | 120 seconds | none | `SHELL_EXECUTION_TIMEOUT_SECONDS` (1 to 600) | The check is stopped. Two identical timeouts in a row start a check audit (see [A broken check is not a failing check](#a-broken-check-is-not-a-failing-check)). |
 | Rounds on each rung of the repair ladder | 3 | `roundsPerStage` | `FLEET_PLAN_ROUNDS_PER_RUNG` | The step climbs to the next rung. |
 | Attempts per step | 3 | `attemptsPerStep` | none | The step stops. The plan's automatic retries come on top, and so do the extra ones a step that keeps getting closer earns. |
+| Wait for a model that is gone | 10 minutes | `modelWaitMinutes` | none | The step borrows another machine's model. See [A machine goes down or slows down](#a-machine-goes-down-or-slows-down). |
 | A step's working time | 4 hours | `stepMinutes` | `FLEET_PLAN_STEP_MINUTES` | A backstop on its model calls and checks. Time spent waiting for a machine does not count. The step stops with the log's `step-time-limit` line and everything it tried. Retrying the step gives it a fresh clock. |
 | The whole plan | 8 hours | `runHours` | none | The run deadline. A model call is cut short when it would run past the step's backstop or the deadline. |
 
@@ -406,7 +407,7 @@ In a plan file, a step can say `- Depends: 1, 3`.
 
 ### The hub's last try
 
-In Conservative [Hub mode](adding-machines.md#hub-mode) the hub's model is a fallback that helps once per step. When a step would be parked because the workers have used up all their tries, the hub gets one try first.
+In Conservative [Hub mode](adding-machines.md#hub-mode) the hub's model is a fallback that helps once per step. When a step would be parked because the workers have used up all their tries, the hub gets one try first. (With [`plan.heavyStepsOnHub`](configuration.md#plan) on, the hub writes heavy steps from the start, and such a step gets no last try after it.)
 
 - The workers' tries are used up when the repair ladder is spent and no [automatic retry](#automatic-retries) is left, or another one would only repeat the last pass.
 - The try is one attempt in a fresh conversation, with the rounds of one rung (three by default). It starts from the project as the best round left it. File tools and checks stay on the worker. If that worker cannot run the check, the try goes on at another one.
@@ -415,6 +416,8 @@ In Conservative [Hub mode](adding-machines.md#hub-mode) the hub's model is a fal
 - A restart of the backend goes on with the same try. It never gives a second one. A retry you press yourself gives the workers and then the hub fresh tries.
 - When the hub is not ready, its graphics card is in use, or its model call fails, the step is parked at once with cause `hub-unavailable` and the reason. It does not wait for the hub.
 - There is no last try for a worker-only step, for a tests step, for a step the hub already worked on, after the run deadline, or for a cause that another try cannot mend (such as `environment`, `check` or `no-tests-ran`).
+
+A step whose own model has been gone for too long can use the try earlier. The hub then takes over in the round the step is in, and the workers go on after that rung. See [A machine goes down or slows down](#a-machine-goes-down-or-slows-down).
 
 The hub still does not review steps, write tests or repair broken checks in Conservative mode.
 
@@ -541,7 +544,9 @@ How the waiting works:
 - The pause doubles from 30 seconds to 15 minutes, plus a little jitter.
 - A small real test request goes to the machine each time the step wakes.
 - While a pause is longer than a minute and the machine is down, the fleet also asks the machine every minute. This is a cheap request. It ends the pause as soon as the machine answers.
-- The step keeps waiting until the machine answers or the plan's run deadline passes.
+- When the step's own model has been gone for ten minutes (`modelWaitMinutes`), the step borrows another one. In Conservative mode that is first the hub's, as its [one last try](#the-hubs-last-try), when the plan allows it and the hub has not worked on the step yet. Otherwise it is a ready worker of the nearest tier. The files stay on the worker they are on. The run log's `recovery-routed` line says whose model it is and why.
+- A worker-only step never borrows the hub's model. A step pinned to a machine borrows none, and neither does a tests step whose writer `plan.testWriterNode` names.
+- A step that can borrow no model keeps waiting until the machine answers or the plan's run deadline passes.
 - These waits do not count as attempts or rounds. The run log shows each one.
 
 ### The hub goes to sleep

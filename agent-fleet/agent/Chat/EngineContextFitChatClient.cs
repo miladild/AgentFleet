@@ -6,10 +6,10 @@ using Microsoft.Extensions.AI;
 namespace AgentFleet;
 
 /// <summary>
-/// Keeps a conversation within the context of a server that has a fixed one and refuses what is longer. Strata is such a server: it
-/// never cuts a request, so a plan step that read many files was refused, sent again unchanged and refused again until its retries
-/// were spent. Here the conversation is shortened with the fleet's own policy before it is sent, and a refused one is sent again
-/// shorter. The size estimate is corrected by the token counts the server reports, in its answers and in its refusals.
+/// Keeps a conversation within the context of a server that has a fixed one. Strata refuses what is longer and never cuts a request, so
+/// a plan step that read many files was refused, sent again unchanged and refused again until its retries were spent. Here the
+/// conversation is shortened with the fleet's own policy before it is sent, and one that Strata still refuses is sent again shorter. The
+/// size estimate is corrected by the token counts the server reports, in its answers and in its refusals.
 /// </summary>
 /// <param name="innerClient">The client that talks to the engine.</param>
 /// <param name="fitter">The policy that shortens a conversation.</param>

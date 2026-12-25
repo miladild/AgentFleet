@@ -59,6 +59,8 @@ internal sealed partial class StepRunner
         private readonly bool _hubAllowed;
         // The workers have used up their tries and the hub writes the step for one attempt (see StepParking.TryHubLastTry).
         private readonly bool _hubLastTry;
+        // The hub's model writes this heavy step from the start, while its files stay on a worker (see plan.heavyStepsOnHub).
+        private bool _hubWrites;
         // How the workers left the step, and the files as they were then. A last try that leaves the step worse goes back to them.
         private readonly (PlanRunEvent Round, string Output)? _workersEnd;
         private WorkSnapshot? _workersFiles;
@@ -140,10 +142,16 @@ internal sealed partial class StepRunner
             // The restart landed after the last round of a rung and before the climb was written down: the climb is made now.
             _gaveUp = await ClimbSpentRungOnRestartAsync();
 
-            if (_hubLastTry && !_gaveUp && await _runner.HubUnavailableReasonAsync(_hub!, _cancellationToken) is { } unavailable)
+            if (_hubLastTry && !_gaveUp && await Machines.UnavailableReasonAsync(_hub!, _cancellationToken) is { } unavailable)
             {
                 Parking.ParkForHubUnavailable(_plan, _step, unavailable);
                 return false;
+            }
+
+            if (!_gaveUp && _routing.ModelOverride is null && await Machines.HubForHeavyStepAsync(_plan, _step, _cancellationToken) is { } writer)
+            {
+                _routing.ModelOverride = writer;
+                _hubWrites = true;
             }
 
             for (int attempt = _firstAttempt; attempt <= LastAttempt && !_gaveUp; attempt++)

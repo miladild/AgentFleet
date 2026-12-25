@@ -6,7 +6,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-/// <summary>Checks that a conversation with Strata, which refuses what is longer than its context, is shortened to fit and never sent again unchanged.</summary>
+/// <summary>
+/// Checks that a conversation with an OpenAI-style engine is shortened to its context and never sent again unchanged after a refusal, and
+/// that its answer has a limit.
+/// </summary>
 public sealed class EngineContextFitTests
 {
     private const int Context = 8192;
@@ -26,8 +29,9 @@ public sealed class EngineContextFitTests
         return messages;
     }
 
-    private static IChatClient Client(Server server, string api = NodeApi.Strata, int contextLength = Context) => OllamaNodeClient.Create(
-        new OllamaNodeConnection(new Uri("http://127.0.0.1:18080/v1"), "m", api, contextLength, TimeSpan.FromSeconds(10), Handler: server),
+    private static IChatClient Client(Server server, string api = NodeApi.Strata, int contextLength = Context, bool contextIsSet = false) => OllamaNodeClient.Create(
+        new OllamaNodeConnection(new Uri("http://127.0.0.1:18080/v1"), "m", api, contextLength, TimeSpan.FromSeconds(10), Handler: server,
+            ContextIsSet: contextIsSet),
         NullLogger.Instance);
 
     [Theory]
@@ -80,7 +84,7 @@ public sealed class EngineContextFitTests
     }
 
     [Fact]
-    public async Task A_conversation_that_fits_and_one_for_another_engine_are_sent_as_they_are()
+    public async Task A_conversation_that_fits_and_one_for_an_engine_whose_context_is_not_set_are_sent_as_they_are()
     {
         List<ChatMessage> small = Conversation(rounds: 2);
         var strata = new Server(Context, charactersPerToken: 2.5);
@@ -99,6 +103,37 @@ public sealed class EngineContextFitTests
         }
 
         Assert.Equal(large.Count, Assert.Single(junie.Accepted).Count);
+    }
+
+    [Theory]
+    [InlineData(NodeApi.Junie)]
+    [InlineData(NodeApi.Magnitude)]
+    [InlineData(NodeApi.OpenAi)]
+    public async Task Every_engine_whose_context_is_set_gets_a_long_conversation_shortened(string api)
+    {
+        var server = new Server(Context, charactersPerToken: 2.5);
+        using IChatClient client = Client(server, api, contextIsSet: true);
+
+        await client.GetResponseAsync(Conversation(rounds: 12));
+
+        Assert.Equal(0, server.Refusals);
+        Assert.Contains("check 3 failed", Assert.Single(server.Accepted)[^1]!.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData(NodeApi.Strata)]
+    [InlineData(NodeApi.Junie)]
+    [InlineData(NodeApi.Magnitude)]
+    [InlineData(NodeApi.OpenAi)]
+    public async Task A_request_without_an_answer_limit_gets_the_fleets_and_a_callers_own_is_kept(string api)
+    {
+        var server = new Server(contextTokens: 100_000, charactersPerToken: 2.5);
+        using IChatClient client = Client(server, api, contextLength: 32768);
+
+        await client.GetResponseAsync(Conversation(rounds: 1));
+        await client.GetResponseAsync(Conversation(rounds: 1), new ChatOptions { MaxOutputTokens = 40 });
+
+        Assert.Equal([OllamaNodeClient.MostAnswerTokens, 40], server.AnswerLimits);
     }
 
     private static async Task AskAsync(IChatClient client, List<ChatMessage> messages, bool streaming)
@@ -121,6 +156,8 @@ public sealed class EngineContextFitTests
 
         public int Refusals { get; private set; }
 
+        public List<int?> AnswerLimits { get; } = [];
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.Method == HttpMethod.Get)
@@ -139,6 +176,7 @@ public sealed class EngineContextFitTests
             }
 
             Accepted.Add(messages);
+            AnswerLimits.Add((int?)(body["max_completion_tokens"] ?? body["max_tokens"]));
             string usage = $$"""{"prompt_tokens":{{tokens}},"completion_tokens":1,"total_tokens":{{tokens + 1}}}""";
             if ((bool?)body["stream"] != true)
             {

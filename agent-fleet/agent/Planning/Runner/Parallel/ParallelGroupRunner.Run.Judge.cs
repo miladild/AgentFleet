@@ -139,7 +139,7 @@ internal sealed partial class ParallelGroupRunner
                 return modelOverride;
             }
 
-            (modelOverride, _) = await _machines.WaitForInfrastructureRecoveryAsync(
+            (modelOverride, _, _) = await _machines.WaitForInfrastructureRecoveryAsync(
                 new FailedAttempt(new StepAttempt(_plan, step, 1, step.Tier), attempt.ModelNode, attempt.Machine), attempt.Failure,
                 _store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
             return modelOverride;

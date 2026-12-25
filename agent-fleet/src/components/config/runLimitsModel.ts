@@ -11,6 +11,7 @@ export const RUN_LIMIT_FIELDS: RunLimitField[] = [
   { name: "toolCallsPerRound", label: "Tool calls per round", help: "How many tool calls a model may make in one round." },
   { name: "roundsPerStage", label: "Rounds per repair stage", help: "How many rounds a step gets in each repair stage." },
   { name: "attemptsPerStep", label: "Attempts per step", help: "How many attempts a step gets before it is parked." },
+  { name: "modelWaitMinutes", label: "Wait for a missing model", help: "How long a step waits for its own model before it borrows another machine's." },
 ];
 
 const SOURCE_WORDS: Record<PlanLimitSource, string> = {

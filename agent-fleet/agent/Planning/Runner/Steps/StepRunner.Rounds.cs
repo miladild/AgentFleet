@@ -42,21 +42,6 @@ internal sealed partial class StepRunner
     private async Task<bool> HubReadyAsync(string hub, CancellationToken cancellationToken) =>
         await ProbeHubAsync(hub, cancellationToken) is { Ready: true };
 
-    // Why the hub cannot take its last try now; null when it can. A hub that is in use by the model lab counts as ready to the health
-    // monitor, but it refuses every request until the lab is done, which can take hours.
-    private async Task<string?> HubUnavailableReasonAsync(string hub, CancellationToken cancellationToken) =>
-        await ProbeHubAsync(hub, cancellationToken) switch
-        {
-            { Failure: NodeHealthSnapshot.InUseByLabJob } => $"the graphics card of {hub} is in use by the model lab.",
-            { Ready: true } => null,
-            { Failure: CardInUseFailure } => $"the graphics card of {hub} is in use by another model.",
-            { Failure: { } failure } => $"{hub} is not ready ({failure}).",
-            _ => $"{hub} is not ready."
-        };
-
-    // What a probe records when the graphics card guard refused its question.
-    private const string CardInUseFailure = "inference_http_409";
-
     // The hub's state from a probe made now; null when it could not be asked.
     private async Task<NodeHealthSnapshot?> ProbeHubAsync(string hub, CancellationToken cancellationToken)
     {

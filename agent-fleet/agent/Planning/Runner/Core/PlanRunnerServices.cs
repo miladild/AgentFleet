@@ -47,6 +47,9 @@ internal sealed record PlanRunnerServices
     /// </summary>
     public Func<string?>? TestWriterNode { get; init; }
 
+    /// <summary>The plan.heavyStepsOnHub setting, read each time a step starts. Null means off.</summary>
+    public Func<bool>? HeavyStepsOnHub { get; init; }
+
     /// <summary>The fleet-wide plan-run limits, read when a run starts. Null means the runner's own options (see RunLimits).</summary>
     public Func<PlanLimits>? Limits { get; init; }
 
@@ -67,13 +70,22 @@ internal sealed record PlanRunnerServices
         PlanRecoveryScope.AllowsHubRescue(plan, step) && (Mode is null || Mode.Mode == FleetMode.Aggressive);
 
     /// <summary>
-    /// Whether the hub may take its one last try at writing a step, after the workers have used up all of theirs. This is the only
+    /// Whether the hub may take its one last try at writing a step, after the workers have used up all of theirs or a
+    /// worker's model has been gone for too long (see MachineAssignment.BorrowModelAsync). Apart from HubWrites this is the only
     /// help the hub gives in Conservative mode; in Aggressive mode it helps earlier (see AllowsHubRescue). A worker-only step and a
     /// tests step never get it.
     /// </summary>
     internal bool AllowsHubLastTry(PlanRecord plan, PlanStep step) =>
         Mode?.Mode == FleetMode.Conservative && PlanRecoveryScope.AllowsHubRescue(plan, step) && !PlanTestsSteps.IsTestsKind(step) &&
         HubName is not null && Health is not null;
+
+    /// <summary>
+    /// Whether the hub's model writes this step in Conservative mode while its files stay on a worker: plan.heavyStepsOnHub is on, and the
+    /// step is a heavy one that is pinned to no machine and may have the hub's help (see AllowsHubLastTry).
+    /// </summary>
+    internal bool HubWrites(PlanRecord plan, PlanStep step) =>
+        HeavyStepsOnHub?.Invoke() == true && step.Machine is null &&
+        string.Equals(step.Tier, FleetTiers.Heavy, StringComparison.OrdinalIgnoreCase) && AllowsHubLastTry(plan, step);
 
     /// <summary>
     /// The configured context window of a machine, or of the smallest machine of the tier while none is chosen yet. Null when no

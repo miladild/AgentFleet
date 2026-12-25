@@ -110,6 +110,21 @@ public sealed class TestWriterSettingTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => SaveThroughApi(store, """{ "plan": { "testWriterNode": "eyes" } }"""));
     }
 
+    [Fact]
+    public void Heavy_steps_stay_off_the_hub_until_the_setting_is_saved()
+    {
+        WriteConfig(Fleet("conservative", null));
+        FleetConfigStore store = Open();
+        Assert.False(store.Current.Plan?.HeavyStepsOnHub ?? false);
+
+        SaveThroughApi(store, """{ "plan": { "testWriterNode": "step", "heavyStepsOnHub": true } }""");
+        Assert.True(store.Current.Plan!.HeavyStepsOnHub);
+        Assert.True(Open().Current.Plan!.HeavyStepsOnHub);
+
+        SaveThroughApi(store, """{ "plan": { "testWriterNode": "step" } }""");
+        Assert.False(store.Current.Plan!.HeavyStepsOnHub);
+    }
+
     [Theory]
     [InlineData("conservative", false)]
     [InlineData("aggressive", true)]
