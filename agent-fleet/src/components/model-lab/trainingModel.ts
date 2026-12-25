@@ -45,6 +45,23 @@ export function comparePreset(job: Pick<ModelLabTrainingJob, "status" | "models"
   return baseline && trained ? { baseline: baseline.name, candidate: trained.name } : null;
 }
 
+/** Whether an ended job is only adding its kept model to Ollama: it ended before, and it learns nothing now. */
+export function isAddingKept(job: Pick<ModelLabTrainingJob, "status" | "finishedUtc">): boolean {
+  return job.status === "running" && job.finishedUtc !== null;
+}
+
+/** What to say about finished models that are not in Ollama yet, or null when there are none. A failed run has a reason of its own. */
+export function notAddedNote(job: Pick<ModelLabTrainingJob, "status" | "notAdded" | "error">): { title: string; text: string } | null {
+  const names = job.notAdded ?? [];
+  if (names.length === 0 || job.status === "running") return null;
+  const one = names.length === 1;
+  const kept = `The ${one ? "file" : "files"} of ${names.join(" and ")} ${one ? "is" : "are"} kept on this computer.`;
+  return {
+    title: `The ${one ? "model is" : "models are"} finished, but not in Ollama yet`,
+    text: job.status === "done" && job.error ? `${kept} Ollama did not take ${one ? "it" : "them"}: ${job.error}` : kept,
+  };
+}
+
 /** The versions a job reports as one line, such as "torch 2.4, peft 0.12", or null when none are reported. */
 export function versionsText(versions: ModelLabTrainingJob["versions"]): string | null {
   if (!versions) return null;

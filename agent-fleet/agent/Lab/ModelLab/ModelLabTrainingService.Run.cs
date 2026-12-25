@@ -10,6 +10,7 @@ internal sealed partial class ModelLabTrainingService
     private const string JobFile = "job.json";
     private const string PythonRelativePath = "venv/bin/python";
     private const string ReadyStage = "done";
+    private const string RegisteringStage = "registering";
     private const string TrainLogFile = "train.log";
 
     // The last lines of the runner's output kept on a failed job, enough to see why the runner ended.
@@ -22,9 +23,11 @@ internal sealed partial class ModelLabTrainingService
     private static readonly string[] ShownStages = ["starting", "loading", "training", "saving", "exporting", "done"];
 
     /// <summary>
-    /// The outcome of one run: done with the model it registered, failed with a message and the output tail, or stopped.
+    /// The outcome of one run: done with the model it registered or with the file that Ollama did not take, failed with a message and the
+    /// output tail, or stopped.
     /// </summary>
-    private sealed record RunResult(string Outcome, string? Error, ModelLabTrainingModel? Model, IReadOnlyList<string>? FailureTail = null, bool BaselineCached = false)
+    private sealed record RunResult(
+        string Outcome, string? Error, ModelLabTrainingModel? Model, IReadOnlyList<string>? FailureTail = null, bool BaselineCached = false, ModelLabFinishedFile? NotAdded = null)
     {
         public bool Succeeded => Outcome == ModelLabTrainingStatus.Done;
 
@@ -62,6 +65,12 @@ internal sealed partial class ModelLabTrainingService
                     current = current with { Models = [.. current.Models, result.Model] };
                 }
 
+                if (result.NotAdded is not null)
+                {
+                    current = current with { NotAdded = [.. current.NotAdded, result.NotAdded] };
+                    error = result.Error;
+                }
+
                 if (result.BaselineCached)
                 {
                     current = current with { BaselineCached = true };
@@ -97,7 +106,7 @@ internal sealed partial class ModelLabTrainingService
         _live.TryRemove(job.Id, out _);
         card.Dispose();
         lease.Dispose();
-        _store.Save(final);
+        await SaveEndAsync(final);
     }
 
     private async Task<RunResult> RunOneAsync(ModelLabTrainingJob job, ModelLabRunPosition run, LiveTraining live)
@@ -141,7 +150,7 @@ internal sealed partial class ModelLabTrainingService
         if (live.StopRequested || code != 0)
         {
             // What ended is wsl.exe. The runner inside may still hold the graphics card, which is given back when this job ends.
-            await _runners.EndAsync(job.Distro, runDir, terminate: !live.StopRequested && endedBecause is null);
+            await EndRunnerAsync(job, runDir, terminate: !live.StopRequested && endedBecause is null);
         }
 
         live.Process = null;
@@ -158,7 +167,7 @@ internal sealed partial class ModelLabTrainingService
             return RunResult.Failed(endedBecause ?? live.Error ?? $"The runner ended with exit code {code} before it made a GGUF file.", tail);
         }
 
-        live.Stage = "registering";
+        live.Stage = RegisteringStage;
         string name = ModelNameOf(job.Name, kind);
         ModelLabTrainedModel registered;
         try
@@ -170,6 +179,11 @@ internal sealed partial class ModelLabTrainingService
         {
             // The registrar removed whatever it had made before it stopped, so a stopped job leaves no model behind.
             return RunResult.Stopped;
+        }
+        catch (Exception exception)
+        {
+            // Ollama may be off or lack the stock model. The training is done, so its file is kept to be added later.
+            return new RunResult(ModelLabTrainingStatus.Done, exception.Message, null, null, live.BaselineCached, new ModelLabFinishedFile(kind, ggufPath));
         }
 
         if (live.StopRequested)
@@ -280,9 +294,12 @@ internal sealed partial class ModelLabTrainingService
         {
             // Read before the runner is told to end: after that its file says stopped instead of where it was.
             Try(() => KeepLastProgress(job));
-            foreach (string kind in new[] { BaselineKind, TrainedKind })
+            if (!ModelLabRunnerEnd.ComputerStartedAfter(job.CreatedUtc, _clock.GetUtcNow()))
             {
-                await _runners.EndAsync(job.Distro, RunDirOf(job, kind), terminate: true);
+                foreach (string kind in new[] { BaselineKind, TrainedKind })
+                {
+                    await EndRunnerAsync(job, RunDirOf(job, kind), terminate: true);
+                }
             }
 
             Try(() =>
@@ -293,6 +310,13 @@ internal sealed partial class ModelLabTrainingService
                 }
             });
         }
+    }
+
+    // Returns once the runner of a run has ended. While WSL does not say whether it has, the job shows what to do about it.
+    private async Task EndRunnerAsync(ModelLabTrainingJob job, string runDir, bool terminate)
+    {
+        await _runners.EndAsync(job.Distro, runDir, terminate, onNoAnswer: () => _unanswered[job.Id] = true);
+        _unanswered.TryRemove(job.Id, out _);
     }
 
     // A record that cannot be written must not keep the runners that are left from being ended.
@@ -324,7 +348,7 @@ internal sealed partial class ModelLabTrainingService
         var last = new LiveTraining();
         last.Begin(runDir, run);
         ReadStatus(job.Distro, runDir, last);
-        _store.Save(WithProgress(stored, last));
+        _store.Save(WithProgress(stored, last) with { NotAdded = FilesWithLast(stored, run, last) });
     }
 
     // The job broke off while its runner was at work: without the runner's end the card would be given back too early.
@@ -338,7 +362,7 @@ internal sealed partial class ModelLabTrainingService
         try
         {
             process.KillTree();
-            await _runners.EndAsync(job.Distro, runDir, terminate: true);
+            await EndRunnerAsync(job, runDir, terminate: true);
         }
         catch (Exception)
         {

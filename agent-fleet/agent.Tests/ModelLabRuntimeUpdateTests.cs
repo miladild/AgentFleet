@@ -600,7 +600,7 @@ public sealed class ModelLabRuntimeUpdateTests : IDisposable
     [Fact]
     public async Task A_restart_during_the_test_run_ends_its_runner_before_anything_else_gets_the_card()
     {
-        RuntimeUpdateJob lost = InterruptedCandidate("2026.12.10") with { RunnerMayRun = true };
+        RuntimeUpdateJob lost = InterruptedCandidate("2026.12.10") with { RunnerMayRun = true, CreatedUtc = DateTimeOffset.UtcNow };
         var store = new ModelLabRuntimeUpdateStore(Path.Combine(_folder, "lab", "runtime-update.json"));
         store.Save(lost);
         FakeLabWsl wsl = WithLinks(current: "2026.12.9", previous: null);
@@ -619,5 +619,29 @@ public sealed class ModelLabRuntimeUpdateTests : IDisposable
         Assert.Equal(["blocked", "given back"], rig.CardEvents);
         Assert.Contains(wsl.Commands, command => command.SequenceEqual(["kill", "-TERM", "4242"]));
         Assert.False(store.Latest!.RunnerMayRun);
+    }
+
+    [Fact]
+    public async Task While_WSL_does_not_say_whether_a_lost_test_run_has_ended_the_card_stays_held_and_nothing_waits_for_it_in_vain()
+    {
+        RuntimeUpdateJob lost = InterruptedCandidate("2026.12.10") with { RunnerMayRun = true, CreatedUtc = DateTimeOffset.UtcNow };
+        var store = new ModelLabRuntimeUpdateStore(Path.Combine(_folder, "lab", "runtime-update.json"));
+        store.Save(lost);
+        FakeLabWsl wsl = WithLinks(current: "2026.12.9", previous: null);
+        Func<IReadOnlyList<string>, LabWslResult?> links = wsl.Answer!;
+        bool answers = false;
+        wsl.Answer = arguments => Volatile.Read(ref answers) ? links(arguments) : new LabWslResult(-1, string.Empty);
+
+        Rig rig = Build(wsl, store: store);
+        ModelLabException refused = await Assert.ThrowsAsync<ModelLabException>(() => rig.Service.RollbackAsync(CancellationToken.None));
+
+        Assert.Equal((ModelLabFailure.Conflict, ModelLabRunnerEnd.NoAnswer), (refused.Failure, refused.Message));
+        Assert.Equal(ModelLabRunnerEnd.NoAnswer, rig.Service.Latest()!.Error);
+        Assert.Equal(["blocked"], rig.CardEvents);
+
+        Volatile.Write(ref answers, true);
+        await rig.Service.Recovery;
+        Assert.Equal(["blocked", "given back"], rig.CardEvents);
+        Assert.NotEqual(ModelLabRunnerEnd.NoAnswer, rig.Service.Latest()!.Error);
     }
 }

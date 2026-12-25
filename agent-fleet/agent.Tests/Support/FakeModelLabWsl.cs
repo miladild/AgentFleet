@@ -15,6 +15,9 @@ internal sealed class FakeLabWsl : ILabWsl, ILabWslFiles
     /// <summary>The files by Linux path.</summary>
     public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The files that are there but cannot be read.</summary>
+    public HashSet<string> Unreadable { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Every command as its argument list, in order.</summary>
     public List<string[]> Commands { get; } = [];
 
@@ -62,7 +65,8 @@ internal sealed class FakeLabWsl : ILabWsl, ILabWslFiles
 
         if (arguments[0] == "test")
         {
-            return Task.FromResult(new LabWslResult(PythonReady ? 0 : 1, string.Empty));
+            bool found = arguments[1] == "-e" ? FileExists(distro, arguments[2]) : PythonReady;
+            return Task.FromResult(new LabWslResult(found ? 0 : 1, string.Empty));
         }
 
         // Nothing is a symbolic link unless a test says so, as in a home folder from before versioned environments.
@@ -88,6 +92,7 @@ internal sealed class FakeLabWsl : ILabWsl, ILabWslFiles
     {
         lock (_gate)
         {
+            if (Unreadable.Contains(linuxPath)) throw new IOException($"{linuxPath} cannot be read.");
             return Files.TryGetValue(linuxPath, out string? text) ? text : throw new FileNotFoundException(linuxPath);
         }
     }

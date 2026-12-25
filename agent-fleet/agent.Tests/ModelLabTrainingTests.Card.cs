@@ -55,18 +55,16 @@ public sealed partial class ModelLabTrainingTests
         Assert.Equal($"{first.Text} {first.Fix}", refused.Message);
     }
 
-    [Theory]
-    [InlineData("""{"models":[]}""", HttpStatusCode.OK, "does not have qwen3:0.6b")]
-    [InlineData("{}", HttpStatusCode.InternalServerError, "does not answer")]
-    public async Task An_ollama_that_could_not_take_the_finished_model_refuses_the_start_and_not_only_the_end(string tags, HttpStatusCode status, string reason)
+    [Fact]
+    public async Task An_ollama_without_the_stock_model_refuses_the_start_and_not_only_the_end()
     {
         Rig rig = Build();
-        rig.Ollama.Replies[Tags] = (status, tags);
+        rig.Ollama.Replies[Tags] = (HttpStatusCode.OK, """{"models":[]}""");
 
         ModelLabException refused = await FailureOfAsync(() => rig.Service.StartAsync(Request(), CancellationToken.None));
 
         Assert.Equal(ModelLabFailure.Conflict, refused.Failure);
-        Assert.Contains(reason, refused.Message, StringComparison.Ordinal);
+        Assert.Contains("does not have qwen3:0.6b", refused.Message, StringComparison.Ordinal);
         Assert.False((await CheckAsync(rig, "ollama")).Ok);
         Assert.Empty(rig.Launcher.Started);
     }

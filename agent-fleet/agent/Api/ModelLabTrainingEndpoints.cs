@@ -28,6 +28,10 @@ internal static class ModelLabTrainingEndpoints
         group.MapPost("/training/{id}/stop", (string id, CancellationToken ct) =>
             ModelLabEndpoints.Guard(async () => Results.Json(await training.StopAsync(id, ct))));
 
+        // Adds the finished models of an ended job that Ollama did not take before. It goes on in the background, like a start.
+        group.MapPost("/training/{id}/register", (string id, CancellationToken ct) =>
+            ModelLabEndpoints.Guard(async () => Results.Json(await training.RegisterAsync(id, ct), statusCode: StatusCodes.Status202Accepted)));
+
         group.MapDelete("/training/{id}", (string id, CancellationToken ct) =>
             ModelLabEndpoints.Guard(async () =>
             {

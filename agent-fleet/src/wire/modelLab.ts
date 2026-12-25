@@ -234,6 +234,10 @@ export type ModelLabTrainingJob = {
   settings?: ModelLabTrainingSettings | null;
   /** What to change after a failure the lab recognises. */
   suggestion?: ModelLabSuggestion | null;
+  /** The names of the finished models that are not in Ollama yet; `error` says why. They can be added later. */
+  notAdded?: string[] | null;
+  /** Why an ended run still has the graphics card, and what to do about it. Null when it does not. */
+  heldReason?: string | null;
 };
 
 export type ModelLabRunPosition = { kind: "baseline" | "trained"; number: number; count: number };

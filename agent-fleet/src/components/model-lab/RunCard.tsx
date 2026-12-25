@@ -10,7 +10,7 @@ import { AskBoth } from "./AskBoth";
 import type { ComparePreset } from "./compareModel";
 import { LossChart } from "./LossChart";
 import { elapsedText } from "./modelLabModel";
-import { deleteTraining, stopTraining } from "./modelLabApi";
+import { deleteTraining, registerTraining, stopTraining } from "./modelLabApi";
 import type { RecipeSetting } from "./recipe";
 import { SETTINGS } from "./recipeSettings";
 import {
@@ -29,7 +29,7 @@ import {
   type PaceReading,
   type TrailStep,
 } from "./runModel";
-import { comparePreset, isJobRunning, progressFraction, statusText, statusTone, versionsText } from "./trainingModel";
+import { comparePreset, isAddingKept, isJobRunning, notAddedNote, progressFraction, statusText, statusTone, versionsText } from "./trainingModel";
 
 const STATUS_ICON: Record<ModelLabTrainingJob["status"], IconName> = {
   running: "play",
@@ -89,7 +89,9 @@ export function RunCard(props: RunCardProps) {
       <div id={bodyId} className="lr-body" hidden={!showBody}>
         {showBody && (
           <>
-            {running && <RunningBody job={job} onUpdated={props.onUpdated} />}
+            {job.heldReason && <p className="lr-note lr-note-warn">{job.heldReason}</p>}
+            {running && (isAddingKept(job) ? <AddingBody job={job} onUpdated={props.onUpdated} /> : <RunningBody job={job} onUpdated={props.onUpdated} />)}
+            <NotAdded job={job} onUpdated={props.onUpdated} />
             {job.status === "failed" && <FailedBody job={job} onReuse={(changes) => onReuse(job, changes)} />}
             {(job.status === "stopped" || job.status === "interrupted") && <EndedEarly job={job} />}
             {job.status === "done" && <DoneBody job={job} blockedReason={props.blockedReason} onCompare={props.onCompare} />}
@@ -105,7 +107,7 @@ export function RunCard(props: RunCardProps) {
                   label="Delete"
                   busyLabel="Deleting..."
                   question={
-                    job.models.length > 0
+                    job.models.length > 0 || (job.notAdded ?? []).length > 0
                       ? `Delete ${job.name}? The models it made are removed from this computer too.`
                       : `Delete ${job.name} from this list?`
                   }
@@ -156,20 +158,39 @@ function RunningBody({ job, onUpdated }: { job: ModelLabTrainingJob; onUpdated: 
       {elapsed && <p className="lr-quiet">Time so far: {elapsed}. You can close this page; it keeps going.</p>}
       <RunNotes job={job} />
       {history.length > 0 ? <LossChart history={history} totalSteps={job.totalSteps} running /> : <LastLoss loss={job.loss} />}
-      <div className="lr-row">
-        <ConfirmButton
-          icon="stop"
-          label="Stop"
-          busyLabel="Stopping..."
-          question="Stop and lose what it learned so far? Your examples and settings stay."
-          onConfirm={async () => {
-            const result = await stopTraining(job.id);
-            if (!result.ok) return `It could not be stopped. ${result.message}`;
-            onUpdated(result.data);
-            return null;
-          }}
-        />
+      <StopButton job={job} question="Stop and lose what it learned so far? Your examples and settings stay." onUpdated={onUpdated} />
+    </div>
+  );
+}
+
+/** An ended run whose finished model is on its way into Ollama. */
+function AddingBody({ job, onUpdated }: { job: ModelLabTrainingJob; onUpdated: (job: ModelLabTrainingJob) => void }) {
+  return (
+    <div className="lr-stack">
+      <div className="lr-stack-s">
+        <h4 className="lr-part">{stageName("registering")}</h4>
+        <p className="lr-quiet">{stageAbout("registering")} The file is large, so this can take some minutes. You can close this page; it keeps going.</p>
       </div>
+      <StopButton job={job} question="Stop adding it? The finished model is kept." onUpdated={onUpdated} />
+    </div>
+  );
+}
+
+function StopButton({ job, question, onUpdated }: { job: ModelLabTrainingJob; question: string; onUpdated: (job: ModelLabTrainingJob) => void }) {
+  return (
+    <div className="lr-row">
+      <ConfirmButton
+        icon="stop"
+        label="Stop"
+        busyLabel="Stopping..."
+        question={question}
+        onConfirm={async () => {
+          const result = await stopTraining(job.id);
+          if (!result.ok) return `It could not be stopped. ${result.message}`;
+          onUpdated(result.data);
+          return null;
+        }}
+      />
     </div>
   );
 }
@@ -226,6 +247,40 @@ function LastLoss({ loss }: { loss: number | null }) {
     <p className="lr-quiet">
       How far off its answers are (loss, lower is closer): <b>{loss.toFixed(2)}</b>
     </p>
+  );
+}
+
+/* ---- When Ollama did not take the finished model ---- */
+
+/** A finished model that is not in Ollama yet, with the button that adds it. */
+function NotAdded({ job, onUpdated }: { job: ModelLabTrainingJob; onUpdated: (job: ModelLabTrainingJob) => void }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const note = notAddedNote(job);
+  if (note === null) return null;
+  const add = async () => {
+    setProblem(null);
+    const result = await registerTraining(job.id);
+    if (result.ok) onUpdated(result.data);
+    else setProblem(`It could not be added. ${result.message}`);
+  };
+  return (
+    <div className="lr-stack">
+      <div className="lr-note lr-note-warn">
+        <h4>{note.title}</h4>
+        <p>{note.text}</p>
+        <p>Start Ollama on this computer, then add it here. Nothing has to be learned again.</p>
+      </div>
+      <div className="lr-row">
+        <BusyButton variant="primary" busyText="Asking Ollama..." onClick={add}>
+          Add to Ollama
+        </BusyButton>
+      </div>
+      {problem && (
+        <p className="lr-note lr-note-bad" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -299,7 +354,7 @@ function EndedEarly({ job }: { job: ModelLabTrainingJob }) {
       <div className="lr-note lr-note-plain">
         <h4>{job.status === "stopped" ? "You stopped this run" : "The lab was restarted during this run"}</h4>
         <p>
-          {endedWhere(job)} No finished model came out of it. {keptText(job)}
+          {endedWhere(job)} {notAddedNote(job) === null && "No finished model came out of it."} {keptText(job)}
         </p>
       </div>
       <MadeSoFar job={job} />
@@ -328,7 +383,7 @@ function MadeSoFar({ job }: { job: ModelLabTrainingJob }) {
 function DoneBody({ job, blockedReason, onCompare }: { job: ModelLabTrainingJob; blockedReason: string | null; onCompare: (preset: ComparePreset) => void }) {
   const preset = comparePreset(job);
   const trained = job.models.find((model) => model.kind === "trained");
-  if (!trained) return <p className="lr-note lr-note-plain">This run made no taught model.</p>;
+  if (!trained) return notAddedNote(job) === null ? <p className="lr-note lr-note-plain">This run made no taught model.</p> : null;
   return (
     <div className="lr-stack">
       <RunNotes job={job} />

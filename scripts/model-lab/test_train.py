@@ -321,6 +321,82 @@ class JobScratchTests(unittest.TestCase):
         self.assertTrue(os.path.isdir(other))
 
 
+class SweepScratchTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = os.path.join(self._tmp.name, "home")
+        self.root = os.path.join(self.home, train.SCRATCH_DIR)
+        self.log = mock.Mock()
+
+    def _folder(self, *parts):
+        path = os.path.join(self.root, *parts)
+        _write_text(os.path.join(path, "weights.bin"), "x")
+        return path
+
+    def _sweep(self, *working_folders):
+        with mock.patch.object(train, "working_folders", return_value=[os.path.realpath(path) for path in working_folders]):
+            train.sweep_scratch(self.home, self.log)
+
+    def _link(self, target, link):
+        try:
+            os.symlink(target, link, target_is_directory=True)
+        except OSError:
+            self.skipTest("this computer does not let the test make a link")
+
+    def test_what_a_killed_run_left_is_removed_and_a_running_ones_folder_stays(self):
+        left = self._folder("job-left")
+        running = self._folder("job-running")
+        deeper = self._folder("job-deeper")
+        self._sweep("/", running, os.path.join(deeper, "cache"))
+        self.assertFalse(os.path.exists(left))
+        self.assertTrue(os.path.exists(os.path.join(running, "weights.bin")))
+        self.assertTrue(os.path.exists(os.path.join(deeper, "weights.bin")))
+        self.log.line.assert_called_once()
+
+    def test_only_job_folders_of_the_scratch_folder_are_touched(self):
+        other = self._folder("keep-me")
+        outside = os.path.join(self.home, "job-outside")
+        os.makedirs(outside)
+        _write_text(os.path.join(self.root, "job-file"), "x")
+        self._sweep("/")
+        self.assertTrue(os.path.isdir(other))
+        self.assertTrue(os.path.isdir(outside))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "job-file")))
+
+    def test_nothing_is_removed_when_the_running_processes_are_not_known(self):
+        left = self._folder("job-left")
+        self._sweep()
+        self.assertTrue(os.path.isdir(left))
+
+    def test_a_home_without_a_scratch_folder_is_fine(self):
+        self._sweep("/")
+        self.log.line.assert_not_called()
+
+    def test_links_are_not_followed(self):
+        target = os.path.join(self._tmp.name, "elsewhere")
+        _write_text(os.path.join(target, "weights.bin"), "x")
+        left = self._folder("job-left")
+        self._link(target, os.path.join(self.root, "job-link"))
+        self._link(target, os.path.join(left, "inner"))
+        self._sweep("/")
+        self.assertFalse(os.path.exists(left))
+        self.assertTrue(os.path.islink(os.path.join(self.root, "job-link")))
+        self.assertTrue(os.path.exists(os.path.join(target, "weights.bin")))
+
+    def test_a_scratch_folder_that_is_itself_a_link_is_left_alone(self):
+        target = os.path.join(self._tmp.name, "elsewhere")
+        _write_text(os.path.join(target, "job-left", "weights.bin"), "x")
+        os.makedirs(self.home)
+        self._link(target, self.root)
+        self._sweep("/")
+        self.assertTrue(os.path.exists(os.path.join(target, "job-left", "weights.bin")))
+
+    @unittest.skipUnless(os.path.isdir("/proc/self"), "needs /proc")
+    def test_the_working_folder_of_this_process_is_known(self):
+        self.assertIn(os.path.realpath(os.getcwd()), train.working_folders())
+
+
 class RunJobBuildCheckTests(unittest.TestCase):
     def test_a_missing_pinned_build_fails_before_unsloth_is_imported(self):
         with tempfile.TemporaryDirectory() as tmp:

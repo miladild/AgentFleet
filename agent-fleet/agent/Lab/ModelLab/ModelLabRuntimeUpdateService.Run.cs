@@ -156,7 +156,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
             if (live.StopRequested || code != 0)
             {
                 // What ended is wsl.exe. The runner inside may still hold the graphics card, which is given back at the end of this block.
-                await _runners.EndAsync(job.Distro, job.JobDir, terminate: !live.StopRequested);
+                await EndRunnerAsync(job, terminate: !live.StopRequested);
             }
 
             live.Process = null;

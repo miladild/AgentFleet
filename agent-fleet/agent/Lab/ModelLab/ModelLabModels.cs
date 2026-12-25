@@ -68,7 +68,7 @@ internal enum ModelLabFailure
 }
 
 /// <summary>A model lab failure, carrying the message the response shows.</summary>
-internal sealed class ModelLabException(ModelLabFailure failure, string message) : Exception(message)
+internal sealed class ModelLabException(ModelLabFailure failure, string message, Exception? cause = null) : Exception(message, cause)
 {
     /// <summary>The kind of failure, which decides the status code.</summary>
     public ModelLabFailure Failure { get; } = failure;

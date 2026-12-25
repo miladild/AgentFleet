@@ -92,7 +92,8 @@ internal sealed partial class ModelLabTrainingService
             : InOrder(id, $"The name {name} is free.");
     }
 
-    // The finished model is put into Ollama with the chat template of the stock model, so both must be there. Also gives what is installed.
+    // The finished model is put into Ollama with the chat template of the stock model. That is only needed at the very end, so an Ollama
+    // that is off refuses nothing: the model is kept then. Also gives what is installed, or null when Ollama did not say.
     private async Task<(IReadOnlyList<string>? Installed, TrainingCheck Check)> CheckOllamaAsync(string stockModel, CancellationToken ct)
     {
         const string id = "ollama";
@@ -113,7 +114,7 @@ internal sealed partial class ModelLabTrainingService
         }
         catch (ModelLabException)
         {
-            return (null, NotInOrder(id, "Ollama does not answer, and the finished model is put into it.", "Start Ollama, then check again. The lab never starts it by itself."));
+            return (null, InOrder(id, "Ollama is off or does not answer: the finished model is kept and can be added later."));
         }
 
         return (installed, installed.Any(model => ModelLabService.SameName(model, stockModel))

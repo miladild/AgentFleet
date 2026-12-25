@@ -52,8 +52,10 @@ BASELINE_CACHE_DIR = "baselines"
 CACHE_KEY_FOLDER_PARTS = ("baseModel", "quantization", "llamaCpp", "unsloth", "unslothZoo")
 CACHED_MODEL_FILE = "model.gguf"
 CACHE_META_FILE = "meta.json"
-# Each run works in its own folder under the fleet home; it is removed when the run ends.
+# Each run works in its own folder under the fleet home; it is removed when the run ends. A run that was killed leaves
+# it behind, so the next run removes it (see sweep_scratch).
 SCRATCH_DIR = "scratch"
+SCRATCH_PREFIX = "job-"
 SAVED_BUFFERS_DIR = "_unsloth_temporary_saved_buffers"
 COMPILE_CACHE_DIR = "unsloth_compiled_cache"
 # The 4-bit backend is chosen, not left to unsloth: its own NF4 stand-in (1 = always use it).
@@ -421,7 +423,7 @@ def job_scratch(fleet_home):
     """A private folder for one run: the working folder while it runs, removed afterwards on success and on failure."""
     root = os.path.join(fleet_home, SCRATCH_DIR)
     os.makedirs(root, exist_ok=True)
-    path = tempfile.mkdtemp(prefix="job-", dir=root)
+    path = tempfile.mkdtemp(prefix=SCRATCH_PREFIX, dir=root)
     # unsloth's generated modules go here (UNSLOTH_COMPILE_LOCATION); created now, so it exists before the import.
     os.makedirs(os.path.join(path, COMPILE_CACHE_DIR), exist_ok=True)
     previous = os.getcwd()
@@ -431,6 +433,39 @@ def job_scratch(fleet_home):
     finally:
         os.chdir(previous)
         shutil.rmtree(path, ignore_errors=True)
+
+
+def working_folders():
+    """The working folder of every running process that can be read. Empty where there is no /proc."""
+    folders = []
+    try:
+        processes = [name for name in os.listdir("/proc") if name.isdigit()]
+    except OSError:
+        return folders
+    for process in processes:
+        try:
+            folders.append(os.readlink(f"/proc/{process}/cwd"))
+        except OSError:
+            pass  # It ended just now, or it belongs to another user.
+    return folders
+
+
+def sweep_scratch(fleet_home, log):
+    """Removes the job folders in the scratch folder that a killed run left behind. A run works inside its folder, so a
+    folder that no process works in belongs to none. Links are never followed, and nothing outside is touched."""
+    root = os.path.join(fleet_home, SCRATCH_DIR)
+    in_use = working_folders()
+    if not in_use or os.path.islink(root) or not os.path.isdir(root):
+        return
+    with os.scandir(root) as entries:
+        left = [entry.path for entry in entries
+                if entry.name.startswith(SCRATCH_PREFIX) and entry.is_dir(follow_symlinks=False)]
+    for path in left:
+        real = os.path.realpath(path)
+        if any(folder == real or folder.startswith(real + os.sep) for folder in in_use):
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        log.line(f"removed the scratch folder of a run that was cut off: {path}")
 
 
 def four_bit_backend(shim_active, bitsandbytes_module):
@@ -820,6 +855,7 @@ def run(job_path):
     status = StatusWriter(job_dir, total_steps=job["maxSteps"])
     status.update(versions=runner_versions(fleet_home_path()))
     try:
+        sweep_scratch(fleet_home_path(), log)
         records = validate_dataset(job["datasetPath"]) if job["train"] else []
         log.line(f"job start: base {job['baseModel']}, train {job['train']}, "
                  f"quantization {job['quantization']}")

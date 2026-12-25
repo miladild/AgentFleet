@@ -26,7 +26,7 @@ internal static class ModelLabTrainingStatus
     /// <summary>The job is working.</summary>
     public const string Running = "running";
 
-    /// <summary>Every run finished and every model was registered.</summary>
+    /// <summary>Every run finished. A model that Ollama did not take is kept with the job.</summary>
     public const string Done = "done";
 
     /// <summary>A run failed.</summary>
@@ -89,6 +89,9 @@ internal sealed record ModelLabReadiness(bool Ready, IReadOnlyList<ModelLabReady
 /// <summary>A model a training job registered in Ollama: its kind (baseline or trained), name and tools support.</summary>
 internal sealed record ModelLabTrainingModel(string Kind, string Name, bool ToolsSupported);
 
+/// <summary>A finished model file that is not in Ollama yet: its kind (baseline or trained) and where it is, as a WSL path.</summary>
+internal sealed record ModelLabFinishedFile(string Kind, string GgufPath);
+
 /// <summary>The versions a runner reported: unsloth, torch and llama.cpp. A version that could not be found is null.</summary>
 internal sealed record ModelLabTrainingVersions(string? Unsloth, string? Torch, string? LlamaCpp);
 
@@ -126,6 +129,8 @@ internal sealed record ModelLabTrainingJob
     public DateTimeOffset? FinishedUtc { get; init; }
     /// <summary>The models registered by the job.</summary>
     public IReadOnlyList<ModelLabTrainingModel> Models { get; init; } = [];
+    /// <summary>The finished model files that Ollama did not take; the error says why. They can be added later.</summary>
+    public IReadOnlyList<ModelLabFinishedFile> NotAdded { get; init; } = [];
     /// <summary>The last lines of the runner's output when a run failed, oldest first. Empty otherwise.</summary>
     public IReadOnlyList<string> FailureTail { get; init; } = [];
     /// <summary>The train.log of the run in progress or of the run that failed, as a WSL path, or null before the first run.</summary>
@@ -174,7 +179,10 @@ internal sealed record ModelLabTrainingJob
     public bool RunnerMayRun { get; init; }
 }
 
-/// <summary>A training job as the API answers it.</summary>
+/// <summary>
+/// A training job as the API answers it. NotAdded names the finished models that are not in Ollama yet. HeldReason says why an ended run
+/// still has the graphics card and what to do about it; null when it does not.
+/// </summary>
 internal sealed record ModelLabTrainingJobView(
     string Id,
     string Name,
@@ -200,7 +208,9 @@ internal sealed record ModelLabTrainingJobView(
     int? RowsDropped,
     string? LossWarning,
     ModelLabTrainingSettings Settings,
-    ModelLabSuggestion? Suggestion);
+    ModelLabSuggestion? Suggestion,
+    IReadOnlyList<string> NotAdded,
+    string? HeldReason);
 
 /// <summary>One listed base as the API answers it. Size holds the figures behind the page's estimates.</summary>
 internal sealed record ModelLabTrainingBaseView(string Id, string StockModel, string Note, ModelLabModelSize? Size);

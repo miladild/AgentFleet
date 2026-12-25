@@ -64,6 +64,8 @@ internal sealed partial class ModelLabTrainingService
     private readonly string _distro;
     private readonly TimeSpan _pollInterval;
     private readonly ConcurrentDictionary<string, LiveTraining> _live = new(StringComparer.Ordinal);
+    // The jobs whose runner WSL says nothing about, so that the graphics card stays held for them.
+    private readonly ConcurrentDictionary<string, bool> _unanswered = new(StringComparer.Ordinal);
 
     /// <summary>Creates the service. Jobs the last run left running are marked interrupted, and their runners are checked in the background.</summary>
     /// <param name="source">The saved source folder, which holds the training script.</param>
@@ -200,25 +202,9 @@ internal sealed partial class ModelLabTrainingService
         ModelLabWslEnvironment environment = checks.Environment;
         string scriptWsl = ModelLabTrainingPaths.WslPathOf(TrainerScriptPath());
 
-        LabJobLease lease = _gate.TryAcquire(JobKind)
-            ?? throw new ModelLabException(ModelLabFailure.Conflict, _gate.Refusal());
-        CardLease? card = null;
+        (LabJobLease lease, CardLease card) = await TakeGateAndCardAsync("a model is being taught on the same computer", ct);
         try
         {
-            // Asked again under the gate: from here on no plan is approved, but one may have been since the check.
-            if (_planBusy())
-            {
-                throw new ModelLabException(ModelLabFailure.Conflict, "A plan is running or approved. Training waits until it has ended.");
-            }
-
-            card = await _cardGuard.ForLabJobAsync(_localOllama, "a model is being taught on the same computer", ct);
-            if (!card.Verdict.Clear)
-            {
-                throw new ModelLabException(ModelLabFailure.Conflict, card.Verdict.Reason!);
-            }
-
-            await UnloadLocalModelsAsync(ct);
-
             string id = Guid.NewGuid().ToString("N");
             var job = new ModelLabTrainingJob
             {
@@ -252,6 +238,37 @@ internal sealed partial class ModelLabTrainingService
             _live[id] = live;
             _ = Task.Run(() => RunJobAsync(job, live, lease, card));
             return View(job);
+        }
+        catch
+        {
+            card.Dispose();
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    // The lab job gate and the graphics card, or the reason why the job cannot have them now; nothing stays held then.
+    private async Task<(LabJobLease Lease, CardLease Card)> TakeGateAndCardAsync(string holder, CancellationToken ct)
+    {
+        LabJobLease lease = _gate.TryAcquire(JobKind)
+            ?? throw new ModelLabException(ModelLabFailure.Conflict, _gate.Refusal());
+        CardLease? card = null;
+        try
+        {
+            // Asked again under the gate: from here on no plan is approved, but one may have been since the check.
+            if (_planBusy())
+            {
+                throw new ModelLabException(ModelLabFailure.Conflict, "A plan is running or approved. Training waits until it has ended.");
+            }
+
+            card = await _cardGuard.ForLabJobAsync(_localOllama, holder, ct);
+            if (!card.Verdict.Clear)
+            {
+                throw new ModelLabException(ModelLabFailure.Conflict, card.Verdict.Reason!);
+            }
+
+            await UnloadLocalModelsAsync(ct);
+            return (lease, card);
         }
         catch
         {
@@ -336,7 +353,10 @@ internal sealed partial class ModelLabTrainingService
     {
         if (_live.TryGetValue(job.Id, out LiveTraining? live))
         {
-            job = WithProgress(job, live) with { Error = live.Error ?? job.Error };
+            // Adding a kept model makes no progress of its own: the figures of its runs stay.
+            job = live.AddsKeptModels
+                ? job with { Status = ModelLabTrainingStatus.Running, Stage = RegisteringStage, Error = null }
+                : WithProgress(job, live) with { Error = live.Error ?? job.Error };
         }
 
         var settings = new ModelLabTrainingSettings(
@@ -346,7 +366,9 @@ internal sealed partial class ModelLabTrainingService
             job.Loss, job.Error, job.CreatedUtc, job.FinishedUtc, job.Models,
             job.FailureTail, job.LogPath, ElapsedSecondsOf(job), job.Versions, job.BaselineCached,
             job.Run, job.LossHistory, job.RowsDropped, job.LossWarning, settings,
-            job.Status == ModelLabTrainingStatus.Failed ? ModelLabSuggestion.For(job.Error, settings, job.Run?.Kind) : null);
+            job.Status == ModelLabTrainingStatus.Failed ? ModelLabSuggestion.For(job.Error, settings, job.Run?.Kind) : null,
+            [.. job.NotAdded.Select(file => ModelNameOf(job.Name, file.Kind))],
+            _unanswered.ContainsKey(job.Id) ? ModelLabRunnerEnd.NoAnswer : null);
     }
 
     // The job with what its runner has reported so far.
@@ -435,7 +457,17 @@ internal sealed partial class ModelLabTrainingService
     }
 
     // A failed list is refused: training needs the whole GPU, and the lab cannot tell what is still loaded.
-    private Task UnloadLocalModelsAsync(CancellationToken ct) => _ollama.UnloadLoadedAsync(_localOllama, ct);
+    private async Task UnloadLocalModelsAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _ollama.UnloadLoadedAsync(_localOllama, ct);
+        }
+        catch (ModelLabException exception) when (exception.InnerException is HttpRequestException cause && EngineUnloadRequest.IsRefusedConnection(cause))
+        {
+            // An Ollama that is off has nothing loaded.
+        }
+    }
 
     /// <summary>The last environment check and when it was made.</summary>
     private sealed record CachedEnvironment(ModelLabWslEnvironment Environment, DateTimeOffset CheckedUtc);
@@ -451,6 +483,9 @@ internal sealed partial class ModelLabTrainingService
         /// A source with no timer holds nothing that needs releasing, so it is not disposed.
         /// </summary>
         public CancellationTokenSource Cancellation { get; } = new();
+
+        /// <summary>True while kept models of an ended job are added to Ollama: there is no run and no runner then.</summary>
+        public bool AddsKeptModels { get; init; }
 
         /// <summary>The runner's wsl.exe process while a run is in progress.</summary>
         public volatile ILabProcess? Process;

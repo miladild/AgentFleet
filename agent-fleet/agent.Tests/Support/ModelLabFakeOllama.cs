@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 
 namespace AgentFleet.Tests;
@@ -18,6 +19,9 @@ internal sealed class ModelLabFakeOllama : HttpMessageHandler
 
     /// <summary>The status and JSON text of the reply for each "METHOD /path" key.</summary>
     public Dictionary<string, (HttpStatusCode Status, string Body)> Replies { get; } = [];
+
+    /// <summary>True while the Ollama is switched off: nothing listens at its address.</summary>
+    public bool Off { get; set; }
 
     /// <summary>How long a create request is held before it is answered.</summary>
     public TimeSpan CreateDelay { get; set; }
@@ -42,6 +46,11 @@ internal sealed class ModelLabFakeOllama : HttpMessageHandler
         lock (Calls)
         {
             Calls.Add(new Call(request.Method, path, body, raw));
+        }
+
+        if (Off)
+        {
+            throw new HttpRequestException("Connection refused", new SocketException((int)SocketError.ConnectionRefused));
         }
 
         if (path == "/api/create" && CreateDelay > TimeSpan.Zero)

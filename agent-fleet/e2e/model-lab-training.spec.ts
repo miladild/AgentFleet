@@ -57,6 +57,8 @@ async function mockTraining(page: Page, options: { jobs?: Job[] } = {}) {
   const stops: string[] = [];
   const deletes: string[] = [];
   let ask: Record<string, unknown> | null = null;
+  let registers = 0;
+  let reads = 0;
 
   await page.route("**/api/model-lab/**", async (route: Route) => {
     const request = route.request();
@@ -69,6 +71,20 @@ async function mockTraining(page: Page, options: { jobs?: Job[] } = {}) {
     }
     if (method === "GET" && path === "datasets") return json(route, { datasets: DATASETS });
     if (method === "GET" && path === "training") return json(route, { jobs });
+    if (method === "POST" && path === `training/${DONE_ID}/register`) {
+      // The first request finds Ollama off. The second one adds the model, which is there at the second read of the job.
+      registers += 1;
+      if (registers === 1) return json(route, { error: "Ollama is off. Start Ollama first." }, 409);
+      const index = jobs.findIndex((entry) => entry.id === DONE_ID);
+      jobs[index] = { ...jobs[index], status: "running", stage: "registering", error: null };
+      return json(route, jobs[index], 202);
+    }
+    if (method === "GET" && path === `training/${DONE_ID}`) {
+      reads += 1;
+      const index = jobs.findIndex((entry) => entry.id === DONE_ID);
+      if (reads > 1) jobs[index] = DONE;
+      return json(route, jobs[index]);
+    }
     const action = /^training\/([0-9a-f]{32})(\/stop)?$/.exec(path);
     if (action && method === "POST" && action[2]) {
       stops.push(action[1]);
@@ -105,6 +121,26 @@ async function mockTraining(page: Page, options: { jobs?: Job[] } = {}) {
 
   return { stops, deletes };
 }
+
+test("a finished model that is not in Ollama yet can be added with a button", async ({ page }) => {
+  const kept = { ...DONE, models: [], notAdded: ["lab-helpful"], error: "Ollama could not list its models." };
+  await mockTraining(page, { jobs: [kept] });
+  await page.goto("/model-lab");
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+
+  const run = page.locator("li.lr-card").filter({ hasText: "helpful-run" });
+  await expect(run).toContainText("The model is finished, but not in Ollama yet");
+  await expect(run).toContainText("Ollama could not list its models.");
+  await expect(run).not.toContainText("This run made no taught model.");
+
+  await run.getByRole("button", { name: "Add to Ollama" }).click();
+  await expect(run.getByRole("alert")).toContainText("Ollama is off. Start Ollama first.");
+
+  await run.getByRole("button", { name: "Add to Ollama" }).click();
+  await expect(run).toContainText("The file is large, so this can take some minutes.");
+  await expect(run).toContainText("Your model is in Ollama on this computer", { timeout: 15_000 });
+  await expect(run.getByRole("button", { name: "Add to Ollama" })).toHaveCount(0);
+});
 
 test("a running job shows its progress, and can be stopped and deleted", async ({ page }) => {
   const lab = await mockTraining(page, { jobs: [job({})] });

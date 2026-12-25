@@ -131,6 +131,9 @@ public sealed class ModelLabTrainingEndpointTests : IDisposable
 
             HttpResponseMessage missing = await client.GetAsync("/api/model-lab/training/0123456789abcdef0123456789abcdef");
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            HttpResponseMessage nothingToAdd = await client.PostAsync("/api/model-lab/training/0123456789abcdef0123456789abcdef/register", null);
+            Assert.Equal(HttpStatusCode.NotFound, nothingToAdd.StatusCode);
+            Assert.Contains("No training job", await nothingToAdd.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
             using JsonDocument list = JsonDocument.Parse(await client.GetStringAsync("/api/model-lab/training"));
             Assert.Empty(list.RootElement.GetProperty("jobs").EnumerateArray());

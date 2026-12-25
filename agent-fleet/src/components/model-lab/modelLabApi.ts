@@ -174,6 +174,11 @@ export function stopTraining(id: string): Promise<LabResult<ModelLabTrainingJob>
   return call<ModelLabTrainingJob>(`/training/${encodeURIComponent(id)}/stop`, "POST");
 }
 
+/** Adds the finished models of an ended job to Ollama that it did not take before. It goes on in the background. */
+export function registerTraining(id: string): Promise<LabResult<ModelLabTrainingJob>> {
+  return call<ModelLabTrainingJob>(`/training/${encodeURIComponent(id)}/register`, "POST");
+}
+
 /** Deletes a training job and the models it made, from the machine and from the lab's records. */
 export function deleteTraining(id: string): Promise<LabResult<void>> {
   return call<void>(`/training/${encodeURIComponent(id)}`, "DELETE");

@@ -15,6 +15,8 @@ internal sealed class ModelLabTrainingStore
     private readonly object _gate = new();
     // The jobs as last read from or written to the file. Null until the first read; a failed write clears it so the next read starts over from the file.
     private List<ModelLabTrainingJob>? _cache;
+    // The jobs whose end could not be written. They are laid over what the file says until a write works.
+    private readonly Dictionary<string, ModelLabTrainingJob> _unwritten = new(StringComparer.Ordinal);
 
     /// <summary>Opens the store at a file path. The file and its folder are created on the first save.</summary>
     public ModelLabTrainingStore(string path)
@@ -52,6 +54,16 @@ internal sealed class ModelLabTrainingStore
         }
     }
 
+    /// <summary>Keeps a job that could not be written as it is now, in memory. The next write that works puts it in the file too.</summary>
+    public void Keep(ModelLabTrainingJob job)
+    {
+        lock (_gate)
+        {
+            _unwritten[job.Id] = job;
+            _cache = null;
+        }
+    }
+
     /// <summary>Removes the job with the given id. Returns false when there was none.</summary>
     public bool Remove(string id)
     {
@@ -65,7 +77,8 @@ internal sealed class ModelLabTrainingStore
     }
 
     // The file is read and parsed only when the cache is empty; every write replaces the cache with what it wrote.
-    private List<ModelLabTrainingJob> Cached() => _cache ??= Read();
+    private List<ModelLabTrainingJob> Cached() =>
+        _cache ??= [.. Read().Where(job => !_unwritten.ContainsKey(job.Id)), .. _unwritten.Values];
 
     private List<ModelLabTrainingJob> Read()
     {
@@ -80,6 +93,7 @@ internal sealed class ModelLabTrainingStore
         {
             AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new ModelLabTrainingFile { Jobs = jobs }, Options), new AtomicWrite(Flush: true, Retries: 2));
             _cache = jobs;
+            _unwritten.Clear();
         }
         catch
         {

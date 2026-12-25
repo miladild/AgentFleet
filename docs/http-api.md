@@ -148,6 +148,7 @@ The rules behind these paths are in [model-variants.md](model-variants.md). A fa
 | `POST /api/model-lab/training/ready` | Everything that stands in the way of a start, at once. Takes the body of a start and starts nothing. See below. |
 | `POST /api/model-lab/training` | Start a training job, see below. `202` with the job. |
 | `GET /api/model-lab/training`, `/api/model-lab/training/{id}`, `POST /api/model-lab/training/{id}/stop`, `DELETE /api/model-lab/training/{id}` | List the jobs, read one, stop one, or delete one with its models and files (`204`). |
+| `POST /api/model-lab/training/{id}/register` | Add the finished models of an ended job that Ollama did not take (`notAdded`). `202` with the job, which shows as running until it is over. `409` when there is nothing to add, the file is gone, Ollama is off or lacks the stock model, or the lab, a plan or an engine on the graphics card is busy. |
 | `POST /api/model-lab/training/{id}/ask` | Put one question to the models of a finished job with `{ question }`, up to 4,000 characters. `202`; the answers come in the background. `409` when the job has no trained model, the lab or a plan is busy, or Ollama is not running or lacks a model. |
 | `GET /api/model-lab/training/{id}/ask` | The last question of the job as `{ ask }`, or `null` when there was none since the backend started. |
 | `POST /api/model-lab/training/runtime/check` | The installed training engine and the newest releases. |
@@ -177,6 +178,8 @@ The rules behind these paths are in [model-variants.md](model-variants.md). A fa
 - `settings` holds the settings the job was started with.
 - `suggestion` is given for a failure the lab knows: `{ code, text, changes }`. `code` is `out-of-memory`, `all-too-long` or `disk-full`. `changes` holds the settings to change and can be empty.
 - `models` lists the models added to Ollama, each with `kind`, `name` and `toolsSupported`.
+- `notAdded` names the finished models that Ollama did not take, for example because it was off. The job is `done` all the same, and `error` says why they are missing.
+- `heldReason` is set while WSL does not say whether the run has ended. The graphics card stays reserved until then, and the text says what to do.
 - `error`, `failureTail`, `logPath`, `versions`, `baselineCached` and `elapsedSeconds` say more about the run.
 
 **A question**

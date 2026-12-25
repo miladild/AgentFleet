@@ -290,7 +290,7 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
                 throw;
             }
 
-            throw new ModelLabException(ModelLabFailure.Upstream, $"Ollama could not {action}: {exception.Message}");
+            throw new ModelLabException(ModelLabFailure.Upstream, $"Ollama could not {action}: {exception.Message}", exception);
         }
     }
 

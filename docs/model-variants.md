@@ -106,7 +106,7 @@ Run the setup script below. The training script comes with the installed fleet. 
 
 The **Training engine** line in **Make a model** says whether the engine is ready. It opens by itself when something is wrong, and says what.
 
-Ollama must be running on the hub, and must have the stock model that belongs to your starting model. The lab never starts Ollama and does not download that model. The finished model goes into the hub's own Ollama, also when another engine serves the hub.
+The hub's Ollama must have the stock model that belongs to your starting model. The lab never starts Ollama and does not download that model. Ollama may be off while a model learns: the finished model is then kept, and you add it later with **Add to Ollama**. The finished model goes into the hub's own Ollama, also when another engine serves the hub.
 
 | Starting model | Stock model in Ollama |
 |---|---|
@@ -166,7 +166,7 @@ The page asks the backend for these checks, and a start makes them again. A star
 |---|---|
 | Training engine | WSL answers, the training environment works and the training script is there |
 | Name | No other training job has the name, and Ollama has no model with a name that the job will make |
-| Ollama | The hub's Ollama answers and has the stock model |
+| Ollama | The hub's Ollama has the stock model, or is off. When it is off, the finished model is kept and can be added later |
 | Graphics card | The job is not larger than the card by the estimate, no other lab job has the card, and no engine on this computer is known to be busy, loading or impossible to unload. What other programs hold is read when the job starts |
 | Disk | The drive that holds WSL and the lab folder's drive each have the free space the job needs, and never less than 20 GB |
 | Plan | No plan is running or approved |
@@ -180,6 +180,7 @@ The page asks the backend for these checks, and a start makes them again. A star
 - The curve shows the loss: how far off the model's answers are. Lower is closer to your examples. A sentence under it says what the curve means. A very low loss can mean that the model repeats your examples word for word.
 - The page says how many examples were left out, because they were too long or held no answer.
 - **Stop** ends the run. What it learned is lost; your examples and settings stay.
+- When Ollama did not take the finished model, the run says so and keeps the file. Start Ollama and press **Add to Ollama**. The rules of a start apply: no plan or other lab job runs, and engines on the graphics card give their model back.
 - **Make another like this** fills in a new recipe with the settings of an earlier run.
 
 When a run fails, the page says where it ended. For three failures it also says what to change:
@@ -213,7 +214,8 @@ A question needs Ollama running with both models in it. It is refused while a pl
 - Until the job ends, a fleet request that would load a model on this computer's card is refused with `409` and the reason. A model that runs on the processor alone can still answer. The machine counts as in use, not as broken. The job starts no engine afterwards; each loads its model again on its next request. Programs outside the fleet are not held back, so the lab reads the card's memory every 15 seconds while a run is at work. When less than 512 MiB is free twice in a row, the lab ends the run, and the page says why.
 - A run that writes nothing for about 30 minutes is ended too, so that one that hangs does not keep the card. A very slow first download of a starting model can also be the cause.
 - Training learns from the assistant turns only; system and user turns are not trained on. If the chat template has no usable markers, the job trains on the full text instead and the page says so. An example longer than the limit is left out rather than cut.
-- If the backend restarts during a job, the job shows as interrupted, and what is left of its run is ended.
+- If the backend restarts during a job, the job shows as interrupted, and what is left of its run is ended. A model that was finished by then can still be added to Ollama.
+- The graphics card stays reserved until WSL has said that the run has ended. When WSL does not answer, the run shows what to do.
 - The 4-bit training kernels are Unsloth's own; the bitsandbytes package is not needed.
 - An untouched copy is kept in WSL and used again for the same starting model, file size and engine versions.
 - Deleting a job removes the models it made and its files. The kept untouched copy in WSL stays.

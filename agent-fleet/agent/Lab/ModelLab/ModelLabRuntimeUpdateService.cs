@@ -49,6 +49,8 @@ internal sealed partial class ModelLabRuntimeUpdateService
     private readonly ModelLabRuntimeLinks _links;
     private readonly object _lock = new();
     private LiveUpdate? _live;
+    // True while WSL does not say whether the runner of the test run has ended, so that the graphics card stays held for it.
+    private volatile bool _unanswered;
 
     /// <summary>Creates the service. An update the last run left running is marked interrupted, and its folders are cleaned in the background.</summary>
     /// <param name="source">The saved source folder, which may hold the trainer scripts.</param>
@@ -128,9 +130,9 @@ internal sealed partial class ModelLabRuntimeUpdateService
             {
                 using (card)
                 {
-                    if (interrupted.RunnerMayRun)
+                    if (interrupted.RunnerMayRun && !ModelLabRunnerEnd.ComputerStartedAfter(interrupted.CreatedUtc, _clock.GetUtcNow()))
                     {
-                        await _runners.EndAsync(interrupted.Distro, interrupted.JobDir, terminate: true);
+                        await EndRunnerAsync(interrupted, terminate: true);
                     }
                 }
 
@@ -177,7 +179,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
         RuntimeReleases target = TargetOf(request);
         string trainerFolder = TrainerFolder()
             ?? throw Invalid("The training script is not in this build, and the saved source folder does not hold it. Choose the Fleet source checkout.");
-        await Recovery;
+        await RecoveredAsync();
 
         ProbedRuntime probed = await ProbeAsync(ct) ?? throw Conflict(WslProblem);
         string envs = EnvsOf(probed.Home);
@@ -268,7 +270,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
     /// </summary>
     public async Task<string> RollbackAsync(CancellationToken ct)
     {
-        await Recovery;
+        await RecoveredAsync();
         ProbedRuntime probed = await ProbeAsync(ct) ?? throw Conflict(WslProblem);
         string envs = EnvsOf(probed.Home);
         string currentPath = Join(envs, ModelLabRuntimeLinks.CurrentName);
@@ -372,7 +374,25 @@ internal sealed partial class ModelLabRuntimeUpdateService
         int elapsed = Math.Max(0, (int)(end - job.CreatedUtc).TotalSeconds);
         return new RuntimeUpdateView(
             job.Id, job.Status, job.Stage, job.UnslothVersion, job.UnslothZooVersion, job.LlamaCppTag,
-            job.CreatedUtc, job.FinishedUtc, elapsed, job.Error, job.FailureTail);
+            job.CreatedUtc, job.FinishedUtc, elapsed, _unanswered ? ModelLabRunnerEnd.NoAnswer : job.Error, job.FailureTail);
+    }
+
+    // Returns once the runner of the test run has ended. While WSL does not say whether it has, the update shows what to do about it.
+    private async Task EndRunnerAsync(RuntimeUpdateJob job, bool terminate)
+    {
+        await _runners.EndAsync(job.Distro, job.JobDir, terminate, onNoAnswer: () => _unanswered = true);
+        _unanswered = false;
+    }
+
+    // Waits for what is left of an interrupted update, but not for a WSL that does not answer.
+    private async Task RecoveredAsync()
+    {
+        while (await Task.WhenAny(Recovery, Task.Delay(_pause)) != Recovery)
+        {
+            if (_unanswered) throw Conflict(ModelLabRunnerEnd.NoAnswer);
+        }
+
+        await Recovery;
     }
 
     private async Task TerminateAsync(string pid, CancellationToken ct)
