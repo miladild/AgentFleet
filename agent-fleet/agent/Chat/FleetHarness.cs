@@ -60,11 +60,12 @@ internal static class FleetHarness
     /// measured), its compaction (fitting is per machine, in the node client), its web search (the fleet's own web tools are
     /// used), skills, to-dos, modes, file memory, its tool auto-approval and its telemetry (the agent is instrumented with the
     /// fleet's allow-list). The agent client keeps its own function invocation innermost, so every tool call, the harness's
-    /// included, passes the fleet's tool policy once.
+    /// included, passes the fleet's tool policy once. The harness writes on the updates it streams, so it gets copies of them (see
+    /// OwnUpdatesChatClient).
     /// </summary>
     internal static HarnessAgent BuildAgent(IChatClient agentClient, string instructions, IList<AITool> tools,
         IEnumerable<AIContextProvider> contextProviders, ILoggerFactory? loggerFactory = null) =>
-        agentClient.AsHarnessAgent(new HarnessAgentOptions
+        new OwnUpdatesChatClient(agentClient).AsHarnessAgent(new HarnessAgentOptions
         {
             Name = "fleet",
             Description = "Local coding assistant routed across the available fleet",
