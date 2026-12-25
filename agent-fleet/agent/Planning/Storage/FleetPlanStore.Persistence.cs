@@ -192,6 +192,13 @@ internal sealed partial class FleetPlanStore
     // Plans whose newest run-log events are not in the copies yet, each with the timer that writes them. Guarded by _copiesLock.
     private readonly Dictionary<string, (PlanRecord Plan, Timer Timer)> _copiesPending = new(StringComparer.Ordinal);
 
+    // How often in a row the copies of a plan could not be written, and whether the store has stopped. Guarded by _copiesLock.
+    private readonly Dictionary<string, int> _copiesFailed = new(StringComparer.Ordinal);
+    private bool _copiesStopped;
+
+    // A copy that cannot be written is tried this often: a reader has the file open for a moment only, and a folder in its place stays.
+    private const int MaxCopyTries = 10;
+
     private readonly object _copiesLock = new();
 
     /// <summary>
@@ -263,10 +270,18 @@ internal sealed partial class FleetPlanStore
             {
                 File.WriteAllText(Path.Combine(_directory, plan.Id + ".report.md"), PlanDocuments.ToReportMarkdown(plan));
             }
+
+            _copiesFailed.Remove(plan.Id);
         }
         // This also runs on a timer thread, where an exception nothing catches ends the process.
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            // Somebody had the file open. Without another try the end of a run could be missing from its report for good.
+            int failures = _copiesFailed[plan.Id] = _copiesFailed.GetValueOrDefault(plan.Id) + 1;
+            if (failures < MaxCopyTries && !_copiesStopped)
+            {
+                ScheduleCopies(plan, ReadableCopyInterval);
+            }
         }
     }
 
@@ -276,6 +291,7 @@ internal sealed partial class FleetPlanStore
         string[] waiting;
         lock (_copiesLock)
         {
+            _copiesStopped = true;
             waiting = [.. _copiesPending.Keys];
         }
 

@@ -77,12 +77,39 @@ public sealed class PlanReadableCopyTests : IDisposable
         _store.AddEvent(plan.Id, Note("first-marker"));
         _store.AddEvent(plan.Id, Note("second-marker"));
 
-        for (int attempt = 0; attempt < 50 && !Report(plan).Contains("second-marker", StringComparison.Ordinal); attempt++)
+        Assert.True(await ReachesTheReportAsync(plan, "second-marker"));
+    }
+
+    [Fact]
+    public async Task A_report_that_somebody_has_open_is_written_when_the_file_is_free_again()
+    {
+        PlanRecord plan = NewPlan();
+        _store.AddEvent(plan.Id, Note("first-marker"));
+        _store.ReadableCopyInterval = TimeSpan.FromMilliseconds(100);
+        using (new FileStream(Path.Combine(_directory, plan.Id + ".report.md"), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
+            _store.AddEvent(plan.Id, Note("second-marker"));
+            await Task.Delay(250);
+        }
+
+        Assert.True(await ReachesTheReportAsync(plan, "second-marker"));
+    }
+
+    // Reads without standing in the way of the writer.
+    private async Task<bool> ReachesTheReportAsync(PlanRecord plan, string text)
+    {
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            using (var file = new FileStream(Path.Combine(_directory, plan.Id + ".report.md"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(file))
+            {
+                if ((await reader.ReadToEndAsync()).Contains(text, StringComparison.Ordinal)) return true;
+            }
+
             await Task.Delay(100);
         }
 
-        Assert.Contains("second-marker", Report(plan), StringComparison.Ordinal);
+        return false;
     }
 
     [Fact]
