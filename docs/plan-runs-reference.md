@@ -385,7 +385,8 @@ A step is parked in these cases:
 - the machine cannot run it;
 - its working time is used;
 - it keeps failing in a way nobody understands;
-- an attempt ended before any model was called (`no-model-call`).
+- an attempt ended before any model was called (`no-model-call`);
+- the workers used up their tries and the hub could not take its last try (`hub-unavailable`).
 
 For `no-model-call`, the run log has the attempt's reason and no round is charged. The step stops at once, because more rounds would meet the same reason. Fix the cause, then retry the step. A worker workspace that cannot be reached is not this case: the step moves to another machine or waits.
 
@@ -399,6 +400,19 @@ Dependencies are checked when a plan is proposed. These are sent back to the pla
 - a dependency between two steps of one parallel group.
 
 In a plan file, a step can say `- Depends: 1, 3`.
+
+### The hub's last try
+
+In Conservative [Hub mode](adding-machines.md#hub-mode) the hub's model is a fallback that helps once per step. When a step would be parked because the workers have used up all their tries, the hub gets one try first.
+
+- The workers' tries are used up when the repair ladder is spent and no [automatic retry](#automatic-retries) is left, or another one would only repeat the last pass.
+- The try is one attempt in a fresh conversation, with the rounds of one rung (three by default). It starts from the project as the best round left it. File tools and checks stay on the worker.
+- The run log shows it as a `step-retried` line that starts with "The hub (name) takes one last try" and says why.
+- A restart of the backend goes on with the same try. It never gives a second one. A retry you press yourself gives the workers and then the hub fresh tries.
+- When the hub is not ready, its graphics card is in use, or its model call fails, the step is parked at once with cause `hub-unavailable` and the reason. It does not wait for the hub.
+- There is no last try for a worker-only step, for a tests step, for a step the hub already worked on, after the run deadline, or for a cause that another try cannot mend (such as `environment`, `check` or `no-tests-ran`).
+
+The hub still does not review steps, write tests or repair broken checks in Conservative mode.
 
 ### Automatic retries
 
@@ -433,9 +447,9 @@ When the step is parked, you are notified once. For a check that kept failing, t
 - how many rounds and passes there were, when there was more than one pass;
 - a few of the tests that still fail, and whether they failed at the end of every pass. If they did, look at the tests first: they may contradict the project;
 - how many of the last rounds changed nothing;
-- whether the hub was kept out, by Hub mode or by the step's recovery setting.
+- whether the hub had its last try, or was kept out by Hub mode or by the step's recovery setting.
 
-A retry you press yourself starts the budget again.
+A retry you press yourself starts the budget again, and the hub's last try too.
 
 Some steps are never retried automatically:
 
@@ -467,7 +481,7 @@ The JSON message holds:
 - the event;
 - the plan's and the step's titles;
 - the counts of done and parked steps;
-- a cause word: `check-kept-failing`, `check`, `environment`, `working-time`, `no-change`, `review`, `test-suspect`, `no-tests-ran`, `unknown-failure` or `no-model-call`.
+- a cause word: `check-kept-failing`, `check`, `environment`, `working-time`, `no-change`, `review`, `test-suspect`, `no-tests-ran`, `unknown-failure`, `no-model-call` or `hub-unavailable`.
 
 It never holds a file's contents or a check's output.
 

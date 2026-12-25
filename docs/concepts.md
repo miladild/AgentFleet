@@ -82,7 +82,7 @@ Glossary: [attempt](glossary.md#attempt). Deep: [Time limits](plan-runs-referenc
 
 ### Repair ladder
 
-The repair ladder is what happens when a check keeps failing. The step climbs one rung at a time and gets a few more rounds on each. Rung 1 is the step's own machine. Rung 2 is the hub's model, and only when the plan allows it and the hub mode is Aggressive. Rung 3 is a fresh conversation.
+The repair ladder is what happens when a check keeps failing. The step climbs one rung at a time and gets a few more rounds on each. Rung 1 is the step's own machine. Rung 2 is the hub's model, and only when the plan allows it and the hub mode is Aggressive. Rung 3 is a fresh conversation. In Conservative mode the hub gets one last try after the workers have used up all of theirs.
 Glossary: [repair ladder](glossary.md#repair-ladder), [rung](glossary.md#rung). Deep: [The repair ladder](plan-runs-reference.md#the-repair-ladder).
 
 ### Park

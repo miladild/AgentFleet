@@ -174,13 +174,14 @@ internal sealed partial class ParallelGroupRunner
         return (ParallelTurn.RunOneStep, group[0]);
     }
 
+    // The group's steps that are ready. A step in the hub's last try runs on its own, because a group chooses machines by tier.
     private static List<PlanStep> ReadyGroupMembers(PlanRecord current, int position, List<PlanStep> ready)
     {
         int groupEnd = ParallelGroupRules.GroupEnd(current.Steps, position);
         return [.. current.Steps
             .Skip(position)
             .Take(groupEnd - position)
-            .Where(candidate => ready.Any(waiting => waiting.Id == candidate.Id))];
+            .Where(candidate => ready.Any(waiting => waiting.Id == candidate.Id) && !StepPass.InHubLastTry(current, candidate.Id))];
     }
 
     private static List<PlanStep> PendingMembers(PlanRecord current, List<PlanStep> group) =>

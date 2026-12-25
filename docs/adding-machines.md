@@ -330,7 +330,15 @@ The **Hub mode** switch in the web UI decides how freely the hub's strongest mod
 - **Conservative** keeps it for complex work and leaves your GPU free for other things.
 - **Aggressive** lets it take ordinary requests too. This suits the night, when you are not using the machine.
 
-Plan rescue and the second-opinion reviewer use the hub model only in Aggressive mode.
+In a plan the mode decides how much the hub's model helps:
+
+| | Conservative | Aggressive |
+|---|---|---|
+| Writes a step that the workers could not finish | One last try, after the workers have used up all their tries | From the second rung of the [repair ladder](plan-runs-reference.md#the-repair-ladder) |
+| Takes over when a worker's model fails | No | Yes |
+| Reviews steps, writes tests, repairs broken checks | No | Yes |
+
+The last try is described in [The hub's last try](plan-runs-reference.md#the-hubs-last-try). A plan or step whose recovery is **worker only** never uses the hub, in either mode.
 
 ### Choosing models
 

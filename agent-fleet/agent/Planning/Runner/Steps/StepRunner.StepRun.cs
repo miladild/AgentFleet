@@ -57,6 +57,8 @@ internal sealed partial class StepRunner
         private readonly StepLadder _ladder;
         private readonly string? _hub;
         private readonly bool _hubAllowed;
+        // The workers have used up their tries and the hub writes the step for one attempt (see StepParking.TryHubLastTry).
+        private readonly bool _hubLastTry;
 
         private PlanRecord _plan;
         private PlanStep _step;
@@ -109,6 +111,15 @@ internal sealed partial class StepRunner
                 _routing.ModelOverride = _hub;
             }
 
+            // The hub's last try starts on the last rung, so it is one conversation with the rounds of one rung. The run log says that
+            // the step is in it, so a restart goes on with the same try.
+            _hubLastTry = _hub is not null && PlanRecoveryScope.AllowsHubRescue(plan, step) && StepPass.InHubLastTry(Store.Get(plan.Id) ?? plan, step.Id);
+            if (_hubLastTry)
+            {
+                _routing.ModelOverride = _hub;
+                _ladder.Rung = RepairLadder.FreshRung;
+            }
+
             _chat = new StepConversation(start.ContinuingSession);
         }
 
@@ -119,7 +130,13 @@ internal sealed partial class StepRunner
             // The restart landed after the last round of a rung and before the climb was written down: the climb is made now.
             _gaveUp = await ClimbSpentRungOnRestartAsync();
 
-            for (int attempt = _firstAttempt; attempt <= Limits.AttemptsPerStep && !_gaveUp; attempt++)
+            if (_hubLastTry && !_gaveUp && await _runner.HubUnavailableReasonAsync(_hub!, _cancellationToken) is { } unavailable)
+            {
+                Parking.ParkForHubUnavailable(_plan, _step, unavailable);
+                return false;
+            }
+
+            for (int attempt = _firstAttempt; attempt <= LastAttempt && !_gaveUp; attempt++)
             {
                 StartAttempt();
                 while (!_chat.Over)
@@ -145,6 +162,9 @@ internal sealed partial class StepRunner
             ParkExhaustedStep();
             return false;
         }
+
+        // The hub's last try is one attempt; the workers get as many as the limits say.
+        private int LastAttempt => _hubLastTry ? _firstAttempt : Limits.AttemptsPerStep;
 
         // Opens the attempt's conversation (or keeps the one a restart continues) and resets the attempt's counters.
         private void StartAttempt()

@@ -38,7 +38,8 @@ levels on machines that hand work to each other for consistent replies.
 
 - **Hub mode** - *Conservative* keeps the strongest machine for complex work
   and protects its GPU for your own use; ordinary tasks go to the standard
-  machine and trivial ones to the light machine. *Aggressive* sends ordinary
+  machine and trivial ones to the light machine. In a plan it gets one last try
+  at a step, after the workers have used up theirs. *Aggressive* sends ordinary
   chat and unpinned plan steps to the hub when you are not using it (overnight).
   A step's requested tier remains visible, and an explicit machine choice takes
   priority. The setting is saved across backend restarts and takes effect on
@@ -72,7 +73,7 @@ Turn it on when you would want to review the approach before anything changes.
    keeps working on what it started. A round that changes nothing, or rounds
    that stop paying off, move the step up a repair ladder: the hub model
    continues the same conversation when the plan's **Recovery** choice allows
-   it, then a fresh conversation starts from a brief of what was tried. File
+   it and Hub mode is Aggressive, then a fresh conversation starts from a brief of what was tried. File
    edits, Git commands and checks stay on the selected worker, and the requested
    tier stays the same.
    A round that makes the check worse is undone before the next one, a round that

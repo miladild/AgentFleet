@@ -2,7 +2,7 @@ namespace AgentFleet;
 
 /// <summary>
 /// One pass of a step over the repair ladder, read from the run log. The first pass starts when the step last got a fresh start
-/// from the user; every automatic retry starts another one.
+/// from the user; every automatic retry starts another one, and so does the hub's one last try.
 /// </summary>
 internal sealed class StepPass
 {
@@ -10,7 +10,11 @@ internal sealed class StepPass
     // The events of the pass, those of other steps included.
     private readonly List<PlanRunEvent> _events = [];
 
-    private StepPass(int stepId) => _stepId = stepId;
+    private StepPass(int stepId, bool hubLastTry = false)
+    {
+        _stepId = stepId;
+        IsHubLastTry = hubLastTry;
+    }
 
     /// <summary>The passes of a step since the user last gave it a fresh start, oldest first. There is always at least one.</summary>
     internal static IReadOnlyList<StepPass> Of(PlanRecord plan, int stepId)
@@ -20,13 +24,14 @@ internal sealed class StepPass
         {
             bool retried = runEvent.Kind == RunEventKind.StepRetried && runEvent.StepId == stepId;
             bool approved = runEvent.Kind == RunEventKind.RetryApproved && (runEvent.StepId is null || runEvent.StepId == stepId);
-            if (approved || (retried && runEvent.FailureClass != FleetPlanStore.AutoRetryClass))
+            bool byTheRunner = runEvent.FailureClass is FleetPlanStore.AutoRetryClass or FleetPlanStore.HubLastTryClass;
+            if (approved || (retried && !byTheRunner))
             {
                 passes = [new(stepId)];
             }
             else if (retried)
             {
-                passes.Add(new StepPass(stepId));
+                passes.Add(new StepPass(stepId, hubLastTry: runEvent.FailureClass == FleetPlanStore.HubLastTryClass));
             }
             else
             {
@@ -36,6 +41,12 @@ internal sealed class StepPass
 
         return passes;
     }
+
+    /// <summary>Whether the step is in the hub's one last try now: it started, and the user has not given the step a fresh start since.</summary>
+    internal static bool InHubLastTry(PlanRecord plan, int stepId) => Of(plan, stepId)[^1].IsHubLastTry;
+
+    /// <summary>Whether this pass is the hub's one last try. It is always the last pass.</summary>
+    internal bool IsHubLastTry { get; }
 
     /// <summary>The step's own events in this pass.</summary>
     internal IEnumerable<PlanRunEvent> StepEvents => _events.Where(runEvent => runEvent.StepId == _stepId);

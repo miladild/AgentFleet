@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     [Fact]
-    public async Task A_step_whose_last_rounds_changed_nothing_is_parked_at_once_and_the_message_names_the_closed_hub()
+    public async Task A_step_whose_last_rounds_changed_nothing_gets_no_automatic_retry_and_is_parked_after_the_hubs_last_try()
     {
         (FleetOptions options, FleetHealthMonitor health) = HubFleet();
         PlanRecord plan = PlanWithRetries(2, PlanRecoveryScope.AllowHubRescue);
@@ -19,9 +19,24 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Empty(AutoRetriesOf(after));
         string message = Assert.Single(after.Events!, runEvent => runEvent.Kind == RunEventKind.StepParked).Detail;
-        Assert.Contains("Still failing: widget::clicks; widget::renders.", message, StringComparison.Ordinal);
+        Assert.Contains("Failing at the end of every pass: widget::clicks; widget::renders.", message, StringComparison.Ordinal);
         Assert.Contains("rounds changed nothing in the project", message, StringComparison.Ordinal);
-        Assert.Contains("switch Hub mode to Aggressive and retry this step", message, StringComparison.Ordinal);
+        Assert.Contains("The hub has had its one last try too.", message, StringComparison.Ordinal);
+        Assert.Single(HubLastTriesOf(after));
+    }
+
+    [Fact]
+    public async Task A_step_that_is_not_retried_because_it_would_repeat_says_so_and_names_the_closed_hub()
+    {
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = PlanWithRetries(2, PlanRecoveryScope.WorkerOnly);
+
+        await RepairRunner(FakeStepAgent.Replying(), _ => FailWith("widget::renders", "widget::clicks"), options, health,
+            modeService: ModeService(FleetMode.Conservative)).RunPlanAsync(plan.Id, default);
+
+        string message = ParkedMessage(Store.Get(plan.Id)!);
+        Assert.Contains("Still failing: widget::clicks; widget::renders.", message, StringComparison.Ordinal);
+        Assert.Contains("recovery for this step is worker only", message, StringComparison.Ordinal);
         Assert.Contains("It was not tried again automatically", message, StringComparison.Ordinal);
         // One pass says nothing about the tests themselves.
         Assert.DoesNotContain("contradict", message, StringComparison.Ordinal);

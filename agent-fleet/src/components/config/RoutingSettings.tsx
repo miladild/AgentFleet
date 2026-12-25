@@ -53,8 +53,9 @@ export function RoutingSettings({ draft, setDraft, fallback, triageModels, setTr
         )}
       </div>
       <p className="text-xs text-neutral-500">
-        <strong className="text-neutral-400">Hub mode</strong> (top right) routes unpinned plan steps to the hub when set to Aggressive,
-        and <strong className="text-neutral-400">Plan mode</strong> makes the fleet plan before it changes anything.
+        <strong className="text-neutral-400">Hub mode</strong> (top right) routes unpinned plan steps to the hub when set to Aggressive; when set to
+        Conservative the hub gets one last try at a step after the workers have used up theirs.{" "}
+        <strong className="text-neutral-400">Plan mode</strong> makes the fleet plan before it changes anything.
       </p>
     </div>
   );

@@ -14,6 +14,7 @@ public sealed class ParkCauseTests
     [InlineData("unknown-failure", false)]
     [InlineData("check", false)]
     [InlineData("no-model-call", false)]
+    [InlineData("hub-unavailable", false)]
     public void Each_named_cause_keeps_its_word_and_its_retry_rule(string text, bool retryable)
     {
         ParkCause cause = ParkCause.From(text);

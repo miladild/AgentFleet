@@ -35,21 +35,24 @@ internal sealed partial class StepParking
 
     /// <summary>
     /// Parks the step: it keeps its reason, the plan goes on, and the user is told once. Unless the plan's automatic retries
-    /// (see TryRetryAutomatically) give it another go first, the step is then the user's to retry or skip. Cause is a few
-    /// fixed words for the notice, never output.
+    /// (see TryRetryAutomatically) or the hub's one last try (see TryHubLastTry) give it another go first, the step is then the
+    /// user's to retry or skip. Cause is a few fixed words for the notice, never output.
     /// </summary>
     internal void ParkStep(PlanRecord plan, PlanStep step, string note, ParkCause cause, string? reason = null)
     {
         reason ??= note;
         PlanRecord latest = _store.Get(plan.Id) ?? plan;
         IReadOnlyList<StepPass> passes = StepPass.Of(latest, step.Id);
-        bool wouldRepeat = cause.Retryable && RetryOutlook.WouldRepeat(latest, step, passes, _services);
-        if (!wouldRepeat && TryRetryAutomatically(latest, step, passes, cause, reason))
+        // Nothing comes after the hub's last try, whatever is left of the retry budget.
+        bool mayGoOn = cause.Retryable && !passes[^1].IsHubLastTry;
+        bool wouldRepeat = mayGoOn && RetryOutlook.WouldRepeat(latest, step, passes, _services);
+        if (mayGoOn && !DeadlinePassed(latest) &&
+            ((!wouldRepeat && TryRetryAutomatically(latest, step, passes, cause, reason)) || TryHubLastTry(latest, step, passes, reason)))
         {
             return;
         }
 
-        if (IsFailingCheck(cause))
+        if (IsFailingCheck(cause) || cause == ParkCause.HubUnavailable)
         {
             reason += ParkAdvice.For(latest, step, passes, _services);
         }
@@ -77,23 +80,13 @@ internal sealed partial class StepParking
     /// A plan left to run unattended should not wait for a person over a step that a second pass can finish. Instead of
     /// parking, the step gets a fresh repair ladder (the user's own Retry, done by the runner), starting from the project as
     /// the best round left it and with what went wrong in front of the model. It is bounded: the plan's budget of automatic
-    /// retries for this step (a retry by the user starts it afresh), the causes a second pass can mend, and the run deadline.
+    /// retries for this step (a retry by the user starts it afresh), and by ParkStep the causes a second pass can mend and the run deadline.
     /// A pass that would only repeat the last one is not asked for (see RetryOutlook). Nobody is told: the step is not stopped.
     /// </summary>
     private bool TryRetryAutomatically(PlanRecord plan, PlanStep step, IReadOnlyList<StepPass> passes, ParkCause cause, string reason)
     {
-        if (!cause.Retryable)
-        {
-            return false;
-        }
-
         int budget = PlanAutoRetry.For(plan, step);
         int used = passes.Count - 1;
-        if (plan.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline)
-        {
-            return false;
-        }
-
         string detail;
         if (used < budget)
         {
@@ -114,6 +107,27 @@ internal sealed partial class StepParking
             plan.Id, step.Id, step.Title, used + 1, budget, cause.Text);
         return true;
     }
+
+    /// <summary>
+    /// In Conservative mode the hub is a fallback that helps once: when the workers have used up all their tries, the step goes to
+    /// the hub for one attempt. The run log keeps that the try was given, so there is no second one after a restart; a retry by the user
+    /// starts everything afresh. A step the hub already worked on gets none. Whether the hub is ready is checked when the try starts.
+    /// </summary>
+    private bool TryHubLastTry(PlanRecord plan, PlanStep step, IReadOnlyList<StepPass> passes, string reason)
+    {
+        if (_services.HubName is not { } hub || !_services.AllowsHubLastTry(plan, step) || passes.Any(pass => pass.Used(hub)))
+        {
+            return false;
+        }
+
+        _store.StartHubLastTry(plan.Id, step.Id, hub,
+            $"The hub ({hub}) takes one last try, because the workers have used up all their tries. Hub mode is Conservative, so it gets one attempt, " +
+            $"from the project as the best round left it. {reason}");
+        _logger.LogWarning("Plan {PlanId} step {StepId} ({Title}) goes to the hub {Hub} for one last try.", plan.Id, step.Id, step.Title, hub);
+        return true;
+    }
+
+    private bool DeadlinePassed(PlanRecord plan) => plan.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline;
 
     // An extra retry beyond the budget: only for a check that keeps failing (never a hang or a killed check), only when the plan
     // allows automatic retries at all, and only while the best round of each pass has fewer failing checks than the pass before.

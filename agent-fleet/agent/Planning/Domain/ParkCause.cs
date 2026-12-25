@@ -41,9 +41,16 @@ internal readonly record struct ParkCause
     /// </summary>
     public static readonly ParkCause NoModelCall = new("no-model-call", retryable: false);
 
+    /// <summary>
+    /// The workers used up their tries, and the hub could not take its one last try (it was not ready, or its call failed). The
+    /// step does not wait for the hub.
+    /// </summary>
+    public static readonly ParkCause HubUnavailable = new("hub-unavailable", retryable: false);
+
     private static readonly ParkCause[] Named =
     [
         NoTestsRan, NoChange, Review, TestSuspect, CheckKeptFailing, WorkingTime, EnvironmentIssue, UnknownFailure, Check, NoModelCall,
+        HubUnavailable,
     ];
 
     private ParkCause(string text, bool retryable)

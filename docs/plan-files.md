@@ -58,7 +58,7 @@ on, the cases its test must cover.
 | `Tier` | `heavy`, `standard` or `light`. A light-tier step that names more than 2 files is raised to standard when the plan is saved. |
 | `Parallel group` | Marks steps that do not depend on each other. With worker workspaces they still run one after another, because each step's changes sync back to the hub before the next one stages the project. |
 | `Retries` | 0 to 5. How many times the fleet retries a parked step automatically before it waits for you. The plan's default applies if not set. |
-| `Rescue` | `worker-only` or `allow-hub-rescue`. Overrides whether the hub model may take over if the worker's model fails. The plan's default applies if not set. Hub rescue is available only in Aggressive Hub mode, even when the recovery scope allows it. |
+| `Rescue` | `worker-only` or `allow-hub-rescue`. Overrides whether the hub model may take over if the worker's model fails. The plan's default applies if not set. When it is allowed, the hub helps early in Aggressive Hub mode, and in Conservative mode it gets only [one last try](plan-runs-reference.md#the-hubs-last-try). |
 | `Review` | `off` or `auto`. Overrides whether a second opinion reads the step's changes before it is accepted. The plan's default applies if not set. |
 | `Check` | The command the fleet runs to decide whether the step worked. |
 | `Files` | The files the step changes. Name every file a step creates here. |

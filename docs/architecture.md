@@ -466,6 +466,8 @@ When a step's check fails, its output goes back into the same model conversation
 2. The same conversation on the hub model. This happens only if the saved plan recovery scope allows it and the hub mode is Aggressive (`PlanRunnerServices`).
 3. A fresh conversation with a brief of what was tried.
 
+In Conservative mode the hub is not on the ladder. When `StepParking` is about to park a step whose workers have used up their ladder and their automatic retries, it gives the hub one last try instead (`PlanRunnerServices.AllowsHubLastTry`). The try is a `step-retried` event with the class `HubLastTry`. `StepPass` reads it back from the run log, so a restart goes on with the same try and does not give a second one.
+
 Plan step workers get a short prompt of their own (`StepWorkerInstructions.cs`), not the chat prompt.
 
 What changes how fast a step climbs:

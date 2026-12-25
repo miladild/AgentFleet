@@ -40,6 +40,13 @@ internal sealed partial class StepRunner
 
             if (roundClass is FailureClass.Infra or FailureClass.Unknown)
             {
+                // The hub's last try neither waits for the hub nor moves to a worker: the workers have had their tries.
+                if (_hubLastTry)
+                {
+                    Parking.ParkForHubUnavailable(_plan, _step, $"its model call failed ({RunText.Summarize(model.Failure ?? "no reason was given")}).");
+                    return RoundResult.StepStopped;
+                }
+
                 return await RecoverCallFailureAsync(start, model, roundClass);
             }
 

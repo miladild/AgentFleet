@@ -42,6 +42,11 @@ internal sealed partial class StepParking
         ParkStep(plan, step, reason, ParkCause.NoModelCall);
     }
 
+    /// <summary>Parks a step whose workers used up their tries when the hub cannot take, or cannot finish, its one last try. The step does not wait for the hub.</summary>
+    internal void ParkForHubUnavailable(PlanRecord plan, PlanStep step, string why) =>
+        ParkStep(plan, step, $"The workers used up all their tries, and the hub could not take its one last try: {why} " +
+                             "The step does not wait for the hub. Retry it when the hub is free: the workers and then the hub get fresh tries.", ParkCause.HubUnavailable);
+
     /// <summary>Ends a step that was due to run after the plan's run deadline, and blocks the plan unless the caller defers the block.</summary>
     internal void BlockForDeadline(PlanRecord plan, PlanStep step, int attempt, bool deferPlanBlock)
     {

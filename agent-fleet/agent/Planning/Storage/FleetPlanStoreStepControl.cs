@@ -93,10 +93,20 @@ internal sealed partial class FleetPlanStore
     /// The runner's own retry of a step it was about to park: the same fresh start as <see cref="RetryStep"/>, noted in the
     /// log as automatic (and counted against the plan's budget of automatic retries, see the runner's automatic retry).
     /// </summary>
-    public PlanRecord? RetryStepAutomatically(string id, int stepId, string detail)
+    public PlanRecord? RetryStepAutomatically(string id, int stepId, string detail) =>
+        StartAgain(id, stepId, RunEvents.AutomaticRetry(stepId, detail));
+
+    /// <summary>
+    /// The runner's own fresh start of a step for the hub's one last try, noted in the log as that, so the try is known to be used
+    /// after a restart too.
+    /// </summary>
+    public PlanRecord? StartHubLastTry(string id, int stepId, string hub, string detail) =>
+        StartAgain(id, stepId, RunEvents.HubLastTry(stepId, hub, detail));
+
+    private PlanRecord? StartAgain(string id, int stepId, PlanRunEvent why)
     {
         PlanRecord? result = Update(id, plan => PlanTransitions.RetryStepAutomatically(plan, stepId).Plan);
-        return result is null ? null : AddEvent(id, RunEvents.AutomaticRetry(stepId, detail)) ?? result;
+        return result is null ? null : AddEvent(id, why) ?? result;
     }
 
     /// <summary>

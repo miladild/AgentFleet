@@ -31,7 +31,7 @@ Explained in [Plan mode](planning.md).
 ## Conservative mode
 
 The default hub mode. The hub's strongest model is kept for complex work, and your graphics card stays free for other things.
-Example: in Conservative mode a failing step is not handed to the hub's model.
+Example: in Conservative mode the hub's model gets one last try at a failing step, after the workers have used up theirs.
 Explained in [Adding machines: Hub mode](adding-machines.md#hub-mode). See also [Hub mode](#hub-mode) and [Aggressive mode](#aggressive-mode).
 
 ## Fallback

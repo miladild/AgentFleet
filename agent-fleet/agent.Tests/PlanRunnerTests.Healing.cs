@@ -26,7 +26,7 @@ public sealed partial class PlanRunnerTestsHealing : PlanRunnerTestBase
         Assert.Equal("worker-a", audit.Machine);
         Assert.Equal("standard", audit.Tier);
         Assert.Contains(Store.Get(plan.Id)!.Events!, e => e.Kind == RunEventKind.CheckAudit && e.FailureClass == "Started" &&
-            e.Detail.Contains("Hub rescue is off while Hub mode is Conservative", StringComparison.Ordinal));
+            e.Detail.Contains("Hub mode is Conservative, so the hub only gets one last try", StringComparison.Ordinal));
     }
 
     [Fact]

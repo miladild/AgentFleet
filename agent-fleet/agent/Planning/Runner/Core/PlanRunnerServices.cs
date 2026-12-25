@@ -67,6 +67,15 @@ internal sealed record PlanRunnerServices
         PlanRecoveryScope.AllowsHubRescue(plan, step) && (Mode is null || Mode.Mode == FleetMode.Aggressive);
 
     /// <summary>
+    /// Whether the hub may take its one last try at writing a step, after the workers have used up all of theirs. This is the only
+    /// help the hub gives in Conservative mode; in Aggressive mode it helps earlier (see AllowsHubRescue). A worker-only step and a
+    /// tests step never get it.
+    /// </summary>
+    internal bool AllowsHubLastTry(PlanRecord plan, PlanStep step) =>
+        Mode?.Mode == FleetMode.Conservative && PlanRecoveryScope.AllowsHubRescue(plan, step) && !PlanTestsSteps.IsTestsKind(step) &&
+        HubName is not null && Health is not null;
+
+    /// <summary>
     /// The configured context window of a machine, or of the smallest machine of the tier while none is chosen yet. Null when no
     /// window is set for it.
     /// </summary>
@@ -80,9 +89,9 @@ internal sealed record PlanRunnerServices
     /// <summary>Whether a context window is small enough to shorten what a model is sent (see MachineProfile.SmallWindow).</summary>
     internal static bool SmallWindow(int? window) => window is { } tokens && tokens <= MachineProfile.SmallWindow;
 
-    /// <summary>The reason to log when a step could use the hub but the hub mode is Conservative; null otherwise.</summary>
+    /// <summary>The reason to log when the hub is not used now because the hub mode is Conservative; null otherwise.</summary>
     internal string? HubModeDeclineReason(PlanRecord plan, PlanStep step) =>
         PlanRecoveryScope.AllowsHubRescue(plan, step) && Mode?.Mode == FleetMode.Conservative
-            ? "Hub rescue is off while Hub mode is Conservative."
+            ? "Hub mode is Conservative, so the hub only gets one last try at writing a step, after the workers have used up their tries."
             : null;
 }

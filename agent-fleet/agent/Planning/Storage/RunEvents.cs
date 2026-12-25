@@ -35,4 +35,10 @@ internal static class RunEvents
     /// </summary>
     public static PlanRunEvent AutomaticRetry(int stepId, string detail) =>
         ForStep(stepId, null, null, RunEventKind.StepRetried, detail) with { FailureClass = FleetPlanStore.AutoRetryClass };
+
+    /// <summary>
+    /// The start of the hub's one last try at a step whose workers have used up their tries (see HubLastTryClass).
+    /// </summary>
+    public static PlanRunEvent HubLastTry(int stepId, string hub, string detail) =>
+        ForStep(stepId, null, null, RunEventKind.StepRetried, detail) with { FailureClass = FleetPlanStore.HubLastTryClass, Node = hub };
 }

@@ -28,7 +28,7 @@ This is the whole path on one screen. Each point is explained in the sections be
 
 These four things matter most. Read them before your first run.
 
-1. **Modes.** The fleet has a [Hub mode](adding-machines.md#hub-mode): *Conservative* (the default) or *Aggressive*. In Conservative mode the hub's own model is left alone, so only workers do the work. Hub rescue (the hub model taking over a failing step) works only in Aggressive mode.
+1. **Modes.** The fleet has a [Hub mode](adding-machines.md#hub-mode): *Conservative* (the default) or *Aggressive*. In Conservative mode the workers do the work, and the hub's own model gets [one last try](plan-runs-reference.md#the-hubs-last-try) at a step the workers could not finish. In Aggressive mode the hub model takes over a failing step much earlier.
 2. **Run limits.** Every plan has limits: 8 hours for the whole run, 4 hours of working time per step, 3 rounds on each [rung](glossary.md#rung) of the repair ladder, and more. They are set in the **Run limits** tab of the Config panel. See [Change the limits](#change-the-limits).
 3. **What parked means.** A parked step is set aside with a reason. The rest of the plan goes on with every step that does not depend on it. Nothing is deleted and nothing is overwritten. See [A step is parked: what to do](#a-step-is-parked-what-to-do).
 4. **Where to look when it stops.** Open the plan in the **Plans** panel, expand **Run log**, and press **Open the full report**. See [Where to look when a plan stops](#where-to-look-when-a-plan-stops).
@@ -81,7 +81,7 @@ Other facts about plan creation:
 
    | Setting | What it decides |
    |---|---|
-   | **Recovery** | Whether the hub model may take over a step when its worker cannot get a failing check to pass (see [the repair ladder](plan-runs-reference.md#the-repair-ladder)). Hub rescue is allowed by default, but takes effect only while the [Hub mode](adding-machines.md#hub-mode) is *Aggressive*. In the default *Conservative* mode the hub's model is left alone. **Worker only** keeps every model call on the step's workers in either mode. Existing plans keep their saved recovery scope. |
+   | **Recovery** | Whether the hub model may take over a step when its worker cannot get a failing check to pass (see [the repair ladder](plan-runs-reference.md#the-repair-ladder)). Hub rescue is allowed by default. How much the hub helps depends on the [Hub mode](adding-machines.md#hub-mode): in *Aggressive* mode it takes over early, and in the default *Conservative* mode it gets [one last try](plan-runs-reference.md#the-hubs-last-try) after the workers have used up theirs. **Worker only** keeps every model call on the step's workers in either mode. Existing plans keep their saved recovery scope. |
    | **Broken checks** | What happens when a step's check is itself broken rather than failing (see [broken checks](plan-runs-reference.md#a-broken-check-is-not-a-failing-check)): **Fix automatically** (the default) or **Ask me first**. |
    | **Second opinion** | Whether a model that did not write the code reads each step's changed files against the step's text and answers pass or fail before the step is accepted: **Off** (the default) or **A second model reads each step**. See [The second opinion](plan-runs-reference.md#the-second-opinion). |
    | **Restart** (per step) | Whether the step may resume by itself after a backend restart. Steps not marked restart-safe stop for review if interrupted. |
@@ -192,6 +192,7 @@ You should see: the retried step runs again, and the steps that waited for it st
 | `no-tests-ran` | The check ran no test. | Fix the check so it runs tests. |
 | `unknown-failure` | The step keeps failing in a way nobody understands. | Read the report, then retry or skip. |
 | `no-model-call` | An attempt ended before any model was called. | Fix the cause named in the run log, then retry. |
+| `hub-unavailable` | The workers used up their tries, and the hub was not ready for [its last try](plan-runs-reference.md#the-hubs-last-try). | Retry when the hub is free. |
 
 Waiting for a machine to come back is not parking. See [Leaving it overnight](plan-runs-reference.md#leaving-it-overnight).
 

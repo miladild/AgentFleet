@@ -72,7 +72,7 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         Assert.Equal(["worker-a", "worker-a"], agent.Calls.Select(call => call.Machine));
         PlanRunEvent climb = Assert.Single(after.Events!, runEvent => runEvent.Kind == RunEventKind.RungChanged);
         Assert.Equal(RepairLadder.FreshRung, climb.Rung);
-        Assert.Contains("Hub rescue is off while Hub mode is Conservative", climb.Detail);
+        Assert.Contains("Hub mode is Conservative, so the hub only gets one last try", climb.Detail);
         Assert.DoesNotContain(after.Events!, runEvent => runEvent.ModelNode == "hub" || runEvent.Node == "hub");
     }
 

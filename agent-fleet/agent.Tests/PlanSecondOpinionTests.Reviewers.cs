@@ -20,7 +20,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
         FakeAuditCall review = Assert.Single(agent.Audits, a => a.Role == PlanRunnerToolPolicy.StepReviewRole);
         Assert.Equal("worker-b", review.Machine);
         Assert.Contains(Store.Get(plan.Id)!.Events!, e => e.Kind == RunEventKind.StepReview && e.FailureClass == "Passed" &&
-            e.Detail.Contains("Hub rescue is off while Hub mode is Conservative", StringComparison.Ordinal));
+            e.Detail.Contains("Hub mode is Conservative, so the hub only gets one last try", StringComparison.Ordinal));
     }
 
     [Fact]
