@@ -247,6 +247,26 @@ public sealed class ToolLoopGuardTests
     }
 
     [Fact]
+    public async Task The_note_for_a_third_identical_read_does_not_hide_the_one_about_all_reads()
+    {
+        // Four files in turn: the eighth repeat is also the third read of its file.
+        (string[] results, int executed, _) = await RunAsync(round => Call("c" + round, path: $"file{round % 4}.ts"), 40, (path, _) => $"contents of {path}");
+
+        Assert.Contains("4 reads in this turn", results[7]);
+        Assert.Contains("8 reads in this turn", results[11]);
+        Assert.EndsWith("The turn ends here.", results[^1]);
+        Assert.Equal(4 + ToolLoopGuard.RereadStopAt, executed);
+    }
+
+    [Fact]
+    public async Task One_file_read_five_times_still_ends_the_turn()
+    {
+        (_, int executed, _) = await RunAsync(round => Call("c" + round), 40, (path, _) => $"contents of {path}");
+
+        Assert.Equal(ToolLoopGuard.StopAt, executed);
+    }
+
+    [Fact]
     public void Only_a_read_that_brings_nothing_new_since_the_last_edit_counts_as_a_repeat()
     {
         (FunctionCallContent, string) a = (Call("1"), "a");

@@ -22,7 +22,7 @@ internal static partial class ToolLoopGuard
     private static string? RereadNote(FunctionInvocationContext context, FunctionCallContent call, string text, ILogger? logger)
     {
         int rereads = call.Name == ReadToolName ? Rereads(context.Messages, call, text) : 0;
-        if (rereads == 0 || rereads % RereadNudgeEvery != 0)
+        if (rereads == 0 || (rereads < RereadStopAt && rereads % RereadNudgeEvery != 0)) // Reads made side by side may pass the limit in one go.
         {
             return null;
         }

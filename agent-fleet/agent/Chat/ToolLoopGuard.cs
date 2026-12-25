@@ -38,8 +38,16 @@ internal static partial class ToolLoopGuard
 
         string? note = IsNoProgress(text)
             ? FailureRepeatNote(context, call, text, logger)
-            : SuccessRepeatNote(context, call, text, logger) ?? RereadNote(context, call, text, logger);
+            : SuccessNote(context, call, text, logger);
         return note is null ? result : text + note;
+    }
+
+    // One call may break both rules. An end of the turn is never replaced, and otherwise the note about all reads says more than the
+    // one about this read alone: with four files read in turn, every third read of one is also a fourth repeat of them all.
+    private static string? SuccessNote(FunctionInvocationContext context, FunctionCallContent call, string text, ILogger? logger)
+    {
+        string? sameCall = SuccessRepeatNote(context, call, text, logger);
+        return context.Terminate ? sameCall : RereadNote(context, call, text, logger) ?? sameCall;
     }
 
     // The note for a successful call whose result keeps coming back the same in this turn. The stop also ends the turn.
