@@ -147,39 +147,58 @@ internal sealed partial class FleetRoutingChatClient
         return vision;
     }
 
-    // Asks the triage classifier which candidate node should take the request; if it fails, the fallback node takes it.
+    // Asks the triage classifier which candidate node should take the request. If it fails, a light machine is asked instead, and
+    // without an answer from there either the fallback node takes the request.
     private async Task<FleetRouteTarget> RouteByTriageAsync(
         IReadOnlyList<ChatMessage> messages,
         List<FleetRouteTarget> candidates,
         CancellationToken cancellationToken)
     {
         FleetMode mode = _modeService.Mode;
-        ChatOptions triageOptions = TriageOptions(mode, candidates);
-
-        string route = _fallback.Node.Name;
-        try
+        string? route = null;
+        if (_standIn?.RoutingModelJustFailed != true)
         {
-            ChatResponse triageResponse = await _triageClient.GetResponseAsync(
-                messages,
-                triageOptions,
-                cancellationToken);
-            route = ParseRoute(
-                triageResponse.Text,
-                candidates.Select(candidate => candidate.Node.Name).ToHashSet(StringComparer.Ordinal),
-                route);
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            _journal?.RecordError(route, "routing", exception.Message);
-            _logger.LogWarning(
-                exception,
-                "Fleet triage failed; routing the request to {FleetNode} as a safe fallback.",
-                route);
+            route = await AskForRouteAsync(_triageClient, "The routing model", messages, mode, candidates, cancellationToken);
+            if (route is null)
+            {
+                _standIn?.RoutingModelFailed();
+            }
         }
 
+        if (route is null && _standIn is not null && await _standIn.PickAsync(cancellationToken) is { } machine)
+        {
+            route = await AskForRouteAsync(machine.Client, machine.Node.Name, messages, mode, candidates, cancellationToken);
+        }
+
+        route ??= _fallback.Node.Name;
         _logger.LogInformation("Fleet router selected {FleetNode} ({FleetMode} mode).", route, mode);
         _activityLog.Record(route, $"{mode} mode");
         return _byName[route];
+    }
+
+    // One question to a classifier: the node it picks, the fallback node when its answer names none, or null when it gave no answer.
+    private async Task<string?> AskForRouteAsync(
+        IChatClient classifier,
+        string asked,
+        IReadOnlyList<ChatMessage> messages,
+        FleetMode mode,
+        List<FleetRouteTarget> candidates,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            ChatResponse response = await classifier.GetResponseAsync(messages, TriageOptions(mode, candidates), cancellationToken);
+            return ParseRoute(
+                response.Text,
+                candidates.Select(candidate => candidate.Node.Name).ToHashSet(StringComparer.Ordinal),
+                _fallback.Node.Name);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _journal?.RecordError(_fallback.Node.Name, "routing", exception.Message);
+            _logger.LogWarning(exception, "Fleet triage failed: {Asked} gave no answer.", asked);
+            return null;
+        }
     }
 
     // The classifier's request: its instructions for these candidates, a short answer at no temperature, and a schema that

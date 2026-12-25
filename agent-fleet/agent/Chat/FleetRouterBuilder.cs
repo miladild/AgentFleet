@@ -44,8 +44,17 @@ internal sealed class FleetRouterBuilder(
                 dependencies.ReadOnlyTools,
                 dependencies.ActivityLog,
                 nodeClients.LoggerFactory.CreateLogger("AgentFleet.Router")),
-            contextJournal, testFirst: testFirstMode);
+            contextJournal, testFirst: testFirstMode, standIn: BuildStandIn(nodes));
     }
+
+    // The light machines that pick a chat's machine while the routing model gives no answer. Each is asked with the context size it is
+    // used with anyway, so that its model stays loaded.
+    private TriageStandIn BuildStandIn(IReadOnlyList<FleetNodeDefinition> nodes) =>
+        new([.. nodes.Where(TriageStandIn.CanBe).Select(node => new FleetRouteTarget(node, TriageClient(
+                new OllamaNodeConnection(node.OpenAiEndpoint, node.Model, node.Api, node.ContextLength ?? nodeClients.DefaultContextLength,
+                    fleetOptions.NetworkTimeout, NodeName: node.Name, CardGuard: nodeClients.CardGuard),
+                node, dependencies.HealthMonitor, nodeClients.LoggerFactory)))],
+            dependencies.HealthMonitor);
 
     // One machine's client: its model behind the fleet's telemetry, wrapped so that a failed attempt falls back.
     private IChatClient BuildNodeClient(FleetNodeDefinition node, FleetFallback? fallback) =>

@@ -42,6 +42,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     public const string RunnerDisputeKey = "fleet.runner.dispute";
 
     private readonly IChatClient _triageClient;
+    private readonly TriageStandIn? _standIn;
     private readonly IReadOnlyList<FleetRouteTarget> _targets;
     private readonly IReadOnlyList<FleetRouteTarget> _textTargets;
     private readonly IReadOnlyList<FleetRouteTarget> _visionTargets;
@@ -61,15 +62,18 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
     /// <summary>
     /// Creates the router over the triage client and the route targets. At least one text node is required. The text node marked
-    /// as the fallback serves plan monitoring, continued tool rounds and any request no other node takes.
+    /// as the fallback serves plan monitoring, continued tool rounds and any request no other node takes. The stand-in picks the
+    /// node while the triage client gives no answer; without one the fallback then takes the request.
     /// </summary>
     public FleetRoutingChatClient(
         IChatClient triageClient,
         IReadOnlyList<FleetRouteTarget> targets,
         FleetRouterServices services,
         FleetContextJournal? journal = null,
-        TestFirstMode testFirst = TestFirstMode.Off)
+        TestFirstMode testFirst = TestFirstMode.Off,
+        TriageStandIn? standIn = null)
     {
+        _standIn = standIn;
         _testFirst = testFirst;
         _journal = journal;
         _triageClient = triageClient;
@@ -154,6 +158,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
         _disposed = true;
         _triageClient.Dispose();
+        _standIn?.Dispose();
         foreach (FleetRouteTarget target in _targets)
         {
             target.Client.Dispose();

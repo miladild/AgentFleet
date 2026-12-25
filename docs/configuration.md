@@ -221,6 +221,9 @@ More about `triageModel`:
 
 - It runs on the fallback node. Install it there.
 - It is not used when there is only one text node.
+- When it gives no answer, for example because the Ollama on the fallback node is switched off, a ready machine of the `light` tier picks with
+  its own model. The routing model is then left alone for a minute. The light machine must run Ollama on another computer. Without one, the
+  fallback node takes the request.
 
 #### `nodes`
 

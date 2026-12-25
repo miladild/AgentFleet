@@ -248,7 +248,7 @@ These steps follow one chat request.
 4. The function-invocation layer runs tool calls by name. It allows 200 iterations per request. It returns detailed errors, because small models need to see the real error to correct themselves.
 5. `FleetRoutingChatClient` decides where the call goes. It works out the **plan phase** from the messages (see [Plan mode](#plan-mode)).
 6. Images in the conversation go to a vision node. With no vision node they are stripped.
-7. Planning always goes to the heavy tier. A runner request goes to its step's tier. Otherwise the triage model, run on the fallback node, picks a node. The triage prompt is generated from the tiers actually present. With one text node, triage is skipped.
+7. Planning always goes to the heavy tier. A runner request goes to its step's tier. Otherwise the triage model, run on the fallback node, picks a node. When that model gives no answer, a ready light machine on another computer picks with its own model (`TriageStandIn`). The triage prompt is generated from the tiers actually present. With one text node, triage is skipped.
 8. The router picks a client for that node. The layers of a node client are listed in the next section.
 9. Streamed updates pass back through `PlanGate.GuardCalls`. It rewrites any disallowed tool call while planning.
 10. The journal records routes, outputs, tool calls, errors and partial streamed output against the conversation context. The route is also identified in the response and in the Context timeline.
